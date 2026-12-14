@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { devToggleSubscriptionAction } from "@/lib/actions/subscription";
 import { getReadingHistoryForUser } from "@/lib/actions/history";
-import { getBadgesForUser } from "@/lib/gamification";
+import { getBadgesForUser, ensureReferralCode } from "@/lib/gamification";
 import { prisma } from "@/lib/db";
+import PointsPanel from "@/components/PointsPanel";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
@@ -23,7 +24,7 @@ export default async function AccountPage() {
     redirect("/login");
   }
 
-  const [bookmarks, history, badges] = await Promise.all([
+  const [bookmarks, history, badges, referralCode] = await Promise.all([
     prisma.bookmark.findMany({
       where: { userId: user.id },
       include: { title: { select: { slug: true, name: true, coverUrl: true } } },
@@ -31,6 +32,7 @@ export default async function AccountPage() {
     }),
     getReadingHistoryForUser(user.id),
     getBadgesForUser(user.id),
+    ensureReferralCode(user.id),
   ]);
 
   const isSubscriptionActive =
@@ -103,6 +105,18 @@ export default async function AccountPage() {
           This is a development/demo toggle only. Real billing is not wired up yet — no payment
           is processed and no money changes hands.
         </p>
+      </section>
+
+      {/* Referral points */}
+      <section className="mt-6 rounded-lg border border-border bg-surface p-6">
+        <h2 className="text-lg font-semibold">Referral points</h2>
+        <p className="mt-1 text-xs text-muted">
+          Earn points by referring friends, reading daily, and hitting streak milestones. Spend
+          them on subscription time for yourself or someone else.
+        </p>
+        <div className="mt-4">
+          <PointsPanel referralLink={`/register?ref=${referralCode}`} points={user.referralPoints} />
+        </div>
       </section>
 
       {/* Reading streak + badges */}
