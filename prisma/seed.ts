@@ -34,8 +34,15 @@ async function makeCover(titleSlug: string, label: string): Promise<string> {
 }
 
 async function main() {
-  const adminEmail = "admin@isakuat.local";
-  const adminPassword = "ChangeMe123!";
+  const adminEmail = process.env.ADMIN_EMAIL ?? "admin@isakuat.local";
+  const adminPassword = process.env.ADMIN_PASSWORD ?? "ChangeMe123!";
+
+  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) {
+    console.warn(
+      "ADMIN_EMAIL / ADMIN_PASSWORD not set - seeding the default dev admin credentials. " +
+        "Set both env vars before seeding a production database.",
+    );
+  }
 
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
