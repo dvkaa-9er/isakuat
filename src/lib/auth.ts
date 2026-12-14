@@ -1,5 +1,6 @@
 import "server-only";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
@@ -35,8 +36,17 @@ export async function verifyPassword(password: string, hash: string) {
   return bcrypt.compare(password, hash);
 }
 
+/**
+ * Creates a session for userId and invalidates any other session on that
+ * account - the user's sessionId is overwritten with a fresh one here, and
+ * only a token carrying the current sessionId verifies (see getCurrentUser).
+ * So the most recent login always wins; every earlier one stops working.
+ */
 export async function createSession(userId: string) {
-  const token = await new SignJWT({ userId })
+  const sessionId = randomBytes(16).toString("hex");
+  await prisma.user.update({ where: { id: userId }, data: { sessionId } });
+
+  const token = await new SignJWT({ userId, sessionId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
@@ -52,30 +62,59 @@ export async function createSession(userId: string) {
   });
 }
 
+/**
+ * Clears the cookie and rotates the user's sessionId server-side, so a
+ * copy of the token made before logout (or a stolen cookie) can't keep
+ * working afterward either.
+ */
 export async function destroySession() {
   const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
   cookieStore.delete(SESSION_COOKIE);
+  if (!token) return;
+
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey());
+    if (typeof payload.userId === "string") {
+      await prisma.user.update({
+        where: { id: payload.userId },
+        data: { sessionId: randomBytes(16).toString("hex") },
+      });
+    }
+  } catch {
+    // Token already invalid/expired - nothing to invalidate.
+  }
 }
 
-async function getSessionUserId(): Promise<string | null> {
+type SessionPayload = { userId: string; sessionId: string };
+
+async function getSessionPayload(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    return typeof payload.userId === "string" ? payload.userId : null;
+    if (typeof payload.userId === "string" && typeof payload.sessionId === "string") {
+      return { userId: payload.userId, sessionId: payload.sessionId };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 export async function getCurrentUser() {
-  const userId = await getSessionUserId();
-  if (!userId) return null;
+  const session = await getSessionPayload();
+  if (!session) return null;
 
-  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const user = await prisma.user.findUnique({ where: { id: session.userId } });
   if (!user) return null;
+
+  // A newer login (on this device or another) has since overwritten the
+  // user's sessionId - this token is from an earlier session, so treat it
+  // the same as not being logged in at all.
+  if (user.sessionId !== session.sessionId) return null;
 
   const { passwordHash: _passwordHash, ...safeUser } = user;
   return safeUser;
