@@ -28,8 +28,14 @@ export async function saveUploadedImage(file: File, subdir: string): Promise<str
   if (!ext) throw new Error("Unsupported file type. Use JPEG, PNG, WEBP, or AVIF.");
 
   // subdir comes from our own code (title id / chapter id), never raw user text,
-  // but we still normalize it defensively.
-  const safeSubdir = subdir.replace(/[^a-zA-Z0-9_-]/g, "");
+  // but we still normalize it defensively. Sanitize per path segment so
+  // intended nesting (e.g. "<titleId>/<chapterId>") is preserved while any
+  // ".." or other unsafe segment is stripped rather than just the slash.
+  const safeSubdir = subdir
+    .split("/")
+    .map((segment) => segment.replace(/[^a-zA-Z0-9_-]/g, ""))
+    .filter(Boolean)
+    .join("/");
   const dir = path.join(UPLOAD_ROOT, safeSubdir);
   const resolvedDir = path.resolve(dir);
   if (!resolvedDir.startsWith(path.resolve(UPLOAD_ROOT))) {
