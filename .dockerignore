@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env*.local
+prisma/*.db
+prisma/*.db-journal
+# Replaced by a symlink into the persistent volume at container start
+# (see docker-entrypoint.sh) - nothing here needs to be in the image.
+public/uploads
+npm-debug.log*

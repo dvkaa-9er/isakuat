@@ -1,0 +1,38 @@
+# Fly.io app config. App names are global on Fly - if "isakuat" is taken,
+# change `app` here and it'll just become <name>.fly.dev.
+#
+# Region "nrt" (Tokyo) - closest Fly region to Mongolia-based traffic.
+# Other reasonable choices: "hkg" (Hong Kong), "sin" (Singapore).
+app = "isakuat"
+primary_region = "nrt"
+
+[build]
+
+[env]
+  NODE_ENV = "production"
+  # Both point into the persistent volume mounted below, so the database
+  # and uploaded chapter images both survive restarts and redeploys.
+  DATABASE_URL = "file:/data/isakuat.db"
+  UPLOADS_DIR = "/data/uploads"
+
+# Secrets (set once via `fly secrets set`, never put here):
+#   SESSION_SECRET   - required in production, see src/lib/auth.ts
+#   ADMIN_EMAIL      - used only if you run `npm run db:seed` manually
+#   ADMIN_PASSWORD   - used only if you run `npm run db:seed` manually
+
+[mounts]
+  source = "isakuat_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Always-on: never let the one machine sleep between requests, so
+  # real users never hit a cold start.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
