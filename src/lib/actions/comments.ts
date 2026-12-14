@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { commentSchema } from "@/lib/validators";
+import { checkCriticBadge } from "@/lib/gamification";
 import type { ActionResult } from "@/lib/actions/auth";
 
 export async function addCommentAction(formData: FormData): Promise<ActionResult> {
@@ -32,6 +33,7 @@ export async function addCommentAction(formData: FormData): Promise<ActionResult
   await prisma.comment.create({
     data: { userId: user.id, titleId, chapterId: chapterId ?? null, parentId: parentId ?? null, body },
   });
+  await checkCriticBadge(user.id);
 
   revalidatePath(`/titles/${title.slug}`);
   return { ok: true };
