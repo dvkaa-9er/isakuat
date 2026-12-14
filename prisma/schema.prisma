@@ -37,6 +37,11 @@ model User {
   subscriptionExpiresAt  DateTime?
   createdAt              DateTime  @default(now())
 
+  // Identifies the single session a login/token is valid for. Rotated on
+  // every login, logout, and password reset, so only the most recent one
+  // verifies - any older session token stops working immediately.
+  sessionId String?
+
   currentStreak Int       @default(0)
   longestStreak Int       @default(0)
   lastReadDate  DateTime?

@@ -94,7 +94,13 @@ export async function resetPasswordAction(formData: FormData): Promise<ActionRes
 
   const passwordHash = await hashPassword(password);
   await prisma.$transaction([
-    prisma.user.update({ where: { id: resetToken.userId }, data: { passwordHash } }),
+    // Rotating sessionId here too invalidates any existing session on this
+    // account (any device) the same way a new login would - a reset is
+    // meant to lock out anyone who had the old password/an active session.
+    prisma.user.update({
+      where: { id: resetToken.userId },
+      data: { passwordHash, sessionId: randomBytes(16).toString("hex") },
+    }),
     prisma.passwordResetToken.deleteMany({ where: { userId: resetToken.userId } }),
   ]);
 
