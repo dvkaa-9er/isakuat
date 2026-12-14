@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TitleType {
+  MANGA
+  MANHWA
+  MANHUA
+  NOVEL
+}
+
+enum TitleStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  DROPPED
+}
+
+model User {
+  id                     String    @id @default(cuid())
+  email                  String    @unique
+  username               String    @unique
+  passwordHash           String
+  role                   Role      @default(USER)
+  avatarUrl              String?
+  isSubscribed           Boolean   @default(false)
+  subscriptionExpiresAt  DateTime?
+  createdAt              DateTime  @default(now())
+
+  bookmarks       Bookmark[]
+  readingHistory  ReadingHistory[]
+  comments        Comment[]
+  ratings         Rating[]
+}
+
+model Genre {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  titles TitleGenre[]
+}
+
+model Title {
+  id          String      @id @default(cuid())
+  slug        String      @unique
+  name        String
+  description String
+  coverUrl    String?
+  type        TitleType   @default(MANGA)
+  status      TitleStatus @default(ONGOING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  genres    TitleGenre[]
+  chapters  Chapter[]
+  bookmarks Bookmark[]
+  history   ReadingHistory[]
+  comments  Comment[]
+  ratings   Rating[]
+}
+
+model TitleGenre {
+  titleId String
+  genreId String
+  title   Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, genreId])
+}
+
+model Chapter {
+  id         String   @id @default(cuid())
+  titleId    String
+  number     Float
+  name       String?
+  isPremium  Boolean  @default(false)
+  publishAt  DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  title   Title            @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  pages   Page[]
+  history ReadingHistory[]
+  comments Comment[]
+
+  @@unique([titleId, number])
+}
+
+model Page {
+  id        String  @id @default(cuid())
+  chapterId String
+  index     Int
+  imageUrl  String
+
+  chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, index])
+}
+
+model Bookmark {
+  userId    String
+  titleId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, titleId])
+}
+
+model ReadingHistory {
+  userId    String
+  titleId   String
+  chapterId String
+  readAt    DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title   Title   @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@id([userId, titleId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  userId    String
+  titleId   String
+  chapterId String?
+  parentId  String?
+  body      String
+  createdAt DateTime @default(now())
+
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title   Title     @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  chapter Chapter?  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  replies Comment[] @relation("CommentReplies")
+}
+
+model Rating {
+  userId    String
+  titleId   String
+  score     Int
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, titleId])
+}

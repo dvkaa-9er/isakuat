@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+export const registerSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(24)
+    .regex(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores"),
+  password: z.string().min(8).max(200),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(1),
+});
+
+export const titleSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(5000),
+  type: z.enum(["MANGA", "MANHWA", "MANHUA", "NOVEL"]),
+  status: z.enum(["ONGOING", "COMPLETED", "HIATUS", "DROPPED"]),
+  coverUrl: z.string().trim().max(500).optional().nullable(),
+  genreNames: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+});
+
+export const chapterSchema = z.object({
+  titleId: z.string().min(1),
+  number: z.coerce.number().positive(),
+  name: z.string().trim().max(200).optional().nullable(),
+  isPremium: z.coerce.boolean().default(false),
+});
+
+export const commentSchema = z.object({
+  titleId: z.string().min(1),
+  chapterId: z.string().min(1).optional().nullable(),
+  parentId: z.string().min(1).optional().nullable(),
+  body: z.string().trim().min(1).max(2000),
+});
+
+export const ratingSchema = z.object({
+  titleId: z.string().min(1),
+  score: z.coerce.number().int().min(1).max(10),
+});

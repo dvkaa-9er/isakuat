@@ -1,0 +1,257 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
+import { chapterSchema, titleSchema } from "@/lib/validators";
+import { slugify } from "@/lib/slug";
+import { saveUploadedImage } from "@/lib/upload";
+import type { ActionResult } from "@/lib/actions/auth";
+
+async function uniqueSlugFor(name: string, excludeId?: string): Promise<string> {
+  const base = slugify(name) || "title";
+  let candidate = base;
+  let suffix = 1;
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const existing = await prisma.title.findUnique({ where: { slug: candidate } });
+    if (!existing || existing.id === excludeId) return candidate;
+    suffix += 1;
+    candidate = `${base}-${suffix}`;
+  }
+}
+
+export async function createTitleAction(formData: FormData): Promise<ActionResult & { slug?: string }> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const genreNames = (formData.get("genres") as string | null)?.split(",").map((g) => g.trim()).filter(Boolean) ?? [];
+
+  const parsed = titleSchema.safeParse({
+    name: formData.get("name"),
+    description: formData.get("description"),
+    type: formData.get("type"),
+    status: formData.get("status"),
+    coverUrl: formData.get("coverUrl") || null,
+    genreNames,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const { name, description, type, status, coverUrl, genreNames: genres } = parsed.data;
+  const slug = await uniqueSlugFor(name);
+
+  const title = await prisma.title.create({
+    data: {
+      slug,
+      name,
+      description,
+      type,
+      status,
+      coverUrl: coverUrl || null,
+      genres: {
+        create: await Promise.all(
+          genres.map(async (genreName) => ({
+            genre: {
+              connectOrCreate: {
+                where: { name: genreName },
+                create: { name: genreName },
+              },
+            },
+          }))
+        ),
+      },
+    },
+  });
+
+  revalidatePath("/admin/titles");
+  revalidatePath("/browse");
+  revalidatePath("/");
+  return { ok: true, slug: title.slug };
+}
+
+export async function updateTitleAction(titleId: string, formData: FormData): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const existing = await prisma.title.findUnique({ where: { id: titleId } });
+  if (!existing) return { ok: false, error: "Title not found" };
+
+  const genreNames = (formData.get("genres") as string | null)?.split(",").map((g) => g.trim()).filter(Boolean) ?? [];
+
+  const parsed = titleSchema.safeParse({
+    name: formData.get("name"),
+    description: formData.get("description"),
+    type: formData.get("type"),
+    status: formData.get("status"),
+    coverUrl: formData.get("coverUrl") || null,
+    genreNames,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const { name, description, type, status, coverUrl, genreNames: genres } = parsed.data;
+
+  await prisma.$transaction([
+    prisma.titleGenre.deleteMany({ where: { titleId } }),
+    prisma.title.update({
+      where: { id: titleId },
+      data: {
+        name,
+        description,
+        type,
+        status,
+        coverUrl: coverUrl || null,
+        genres: {
+          create: await Promise.all(
+            genres.map(async (genreName) => ({
+              genre: {
+                connectOrCreate: {
+                  where: { name: genreName },
+                  create: { name: genreName },
+                },
+              },
+            }))
+          ),
+        },
+      },
+    }),
+  ]);
+
+  revalidatePath("/admin/titles");
+  revalidatePath(`/titles/${existing.slug}`);
+  return { ok: true };
+}
+
+export async function deleteTitleAction(titleId: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  await prisma.title.delete({ where: { id: titleId } });
+  revalidatePath("/admin/titles");
+  revalidatePath("/browse");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function createChapterAction(formData: FormData): Promise<ActionResult & { chapterId?: string }> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const parsed = chapterSchema.safeParse({
+    titleId: formData.get("titleId"),
+    number: formData.get("number"),
+    name: formData.get("name") || null,
+    isPremium: formData.get("isPremium") === "on" || formData.get("isPremium") === "true",
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const title = await prisma.title.findUnique({ where: { id: parsed.data.titleId } });
+  if (!title) return { ok: false, error: "Title not found" };
+
+  const existingChapter = await prisma.chapter.findUnique({
+    where: { titleId_number: { titleId: parsed.data.titleId, number: parsed.data.number } },
+  });
+  if (existingChapter) return { ok: false, error: `Chapter ${parsed.data.number} already exists for this title` };
+
+  const chapter = await prisma.chapter.create({
+    data: {
+      titleId: parsed.data.titleId,
+      number: parsed.data.number,
+      name: parsed.data.name,
+      isPremium: parsed.data.isPremium,
+    },
+  });
+
+  const pageFiles = formData.getAll("pages").filter((f): f is File => f instanceof File && f.size > 0);
+  if (pageFiles.length > 0) {
+    const savedUrls: string[] = [];
+    for (const file of pageFiles) {
+      const url = await saveUploadedImage(file, `${title.id}/${chapter.id}`);
+      savedUrls.push(url);
+    }
+    await prisma.page.createMany({
+      data: savedUrls.map((imageUrl, index) => ({ chapterId: chapter.id, index, imageUrl })),
+    });
+  }
+
+  revalidatePath(`/admin/titles/${title.id}`);
+  revalidatePath(`/titles/${title.slug}`);
+  return { ok: true, chapterId: chapter.id };
+}
+
+export async function deleteChapterAction(chapterId: string, titleId: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const chapter = await prisma.chapter.findUnique({ where: { id: chapterId }, include: { title: true } });
+  if (!chapter) return { ok: false, error: "Chapter not found" };
+
+  await prisma.chapter.delete({ where: { id: chapterId } });
+
+  revalidatePath(`/admin/titles/${titleId}`);
+  revalidatePath(`/titles/${chapter.title.slug}`);
+  return { ok: true };
+}
+
+export async function addPagesToChapterAction(chapterId: string, formData: FormData): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const chapter = await prisma.chapter.findUnique({
+    where: { id: chapterId },
+    include: { title: true, pages: { orderBy: { index: "desc" }, take: 1 } },
+  });
+  if (!chapter) return { ok: false, error: "Chapter not found" };
+
+  const pageFiles = formData.getAll("pages").filter((f): f is File => f instanceof File && f.size > 0);
+  if (pageFiles.length === 0) return { ok: false, error: "No files provided" };
+
+  let nextIndex = (chapter.pages[0]?.index ?? -1) + 1;
+  const data: { chapterId: string; index: number; imageUrl: string }[] = [];
+  for (const file of pageFiles) {
+    const url = await saveUploadedImage(file, `${chapter.title.id}/${chapter.id}`);
+    data.push({ chapterId, index: nextIndex, imageUrl: url });
+    nextIndex += 1;
+  }
+
+  await prisma.page.createMany({ data });
+
+  revalidatePath(`/admin/titles/${chapter.title.id}`);
+  revalidatePath(`/titles/${chapter.title.slug}/chapter/${chapter.number}`);
+  return { ok: true };
+}
+
+export async function setUserRoleAction(userId: string, role: "USER" | "ADMIN"): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  await prisma.user.update({ where: { id: userId }, data: { role } });
+  revalidatePath("/admin/users");
+  return { ok: true };
+}
