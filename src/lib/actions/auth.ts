@@ -1,8 +1,10 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/lib/auth";
 import { loginSchema, registerSchema } from "@/lib/validators";
+import { createReferralCode } from "@/lib/gamification";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -24,10 +26,37 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     return { ok: false, error: "An account with that email or username already exists" };
   }
 
+  const refCode = formData.get("ref");
+  const referrer =
+    typeof refCode === "string" && refCode.length > 0
+      ? await prisma.user.findUnique({ where: { referralCode: refCode } })
+      : null;
+
   const passwordHash = await hashPassword(password);
-  const user = await prisma.user.create({
-    data: { email, username, passwordHash },
-  });
+
+  let user;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      user = await prisma.user.create({
+        data: {
+          email,
+          username,
+          passwordHash,
+          referralCode: createReferralCode(),
+          referredById: referrer?.id ?? null,
+        },
+      });
+      break;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        continue; // referral code collision, retry with a new one
+      }
+      throw error;
+    }
+  }
+  if (!user) {
+    return { ok: false, error: "Could not create your account, please try again" };
+  }
 
   await createSession(user.id);
   return { ok: true };

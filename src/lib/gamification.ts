@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
@@ -7,7 +8,8 @@ export type BadgeKey =
   | "streak_7"
   | "streak_30"
   | "collector"
-  | "critic";
+  | "critic"
+  | "recruiter";
 
 export const BADGES: Record<BadgeKey, { name: string; description: string }> = {
   first_steps: { name: "First Steps", description: "Read your first chapter" },
@@ -16,12 +18,16 @@ export const BADGES: Record<BadgeKey, { name: string; description: string }> = {
   streak_30: { name: "30-Day Streak", description: "Read on 30 days in a row" },
   collector: { name: "Collector", description: "Bookmark 5 titles" },
   critic: { name: "Critic", description: "Leave your first rating or comment" },
+  recruiter: { name: "Recruiter", description: "Refer a friend who starts reading" },
 };
 
-const STREAK_BADGES: [number, BadgeKey][] = [
-  [3, "streak_3"],
-  [7, "streak_7"],
-  [30, "streak_30"],
+const DAILY_READ_POINTS = 5;
+const REFERRAL_REWARD_POINTS = 100;
+
+const STREAK_BADGES: [number, BadgeKey, number][] = [
+  [3, "streak_3", 25],
+  [7, "streak_7", 75],
+  [30, "streak_30", 300],
 ];
 
 function startOfUtcDay(date: Date): Date {
@@ -43,18 +49,36 @@ async function notifyDiscord(message: string): Promise<void> {
   }
 }
 
-async function awardBadge(userId: string, username: string, badgeKey: BadgeKey): Promise<void> {
+/** Returns true if the badge was newly awarded, false if the user already had it. */
+async function awardBadge(userId: string, username: string, badgeKey: BadgeKey): Promise<boolean> {
   try {
     await prisma.userBadge.create({ data: { userId, badgeKey } });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return; // already earned
+      return false; // already earned
     }
     throw error;
   }
 
   const badge = BADGES[badgeKey];
   await notifyDiscord(`🏅 **${username}** just earned **${badge.name}**!`);
+  return true;
+}
+
+function generateReferralCode(): string {
+  return randomBytes(5).toString("hex");
+}
+
+/** Called after a referred user's first-ever chapter read. Rewards the referrer once. */
+async function rewardReferrer(referrerId: string): Promise<void> {
+  const referrer = await prisma.user.findUnique({ where: { id: referrerId }, select: { username: true } });
+  if (!referrer) return;
+
+  await prisma.user.update({
+    where: { id: referrerId },
+    data: { referralPoints: { increment: REFERRAL_REWARD_POINTS } },
+  });
+  await awardBadge(referrerId, referrer.username, "recruiter");
 }
 
 /**
@@ -65,7 +89,14 @@ async function awardBadge(userId: string, username: string, badgeKey: BadgeKey):
 export async function recordReadingStreak(userId: string): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { username: true, currentStreak: true, longestStreak: true, lastReadDate: true },
+    select: {
+      username: true,
+      currentStreak: true,
+      longestStreak: true,
+      lastReadDate: true,
+      referredById: true,
+      referralRewardedAt: true,
+    },
   });
   if (!user) return;
 
@@ -86,16 +117,32 @@ export async function recordReadingStreak(userId: string): Promise<void> {
 
   await prisma.user.update({
     where: { id: userId },
-    data: { currentStreak: newStreak, longestStreak: newLongest, lastReadDate: today },
+    data: {
+      currentStreak: newStreak,
+      longestStreak: newLongest,
+      lastReadDate: today,
+      referralPoints: { increment: DAILY_READ_POINTS },
+    },
   });
 
   if (isFirstReadEver) {
     await awardBadge(userId, user.username, "first_steps");
+
+    if (user.referredById && !user.referralRewardedAt) {
+      await rewardReferrer(user.referredById);
+      await prisma.user.update({ where: { id: userId }, data: { referralRewardedAt: new Date() } });
+    }
   }
 
-  for (const [threshold, badgeKey] of STREAK_BADGES) {
+  for (const [threshold, badgeKey, bonusPoints] of STREAK_BADGES) {
     if (newStreak === threshold) {
-      await awardBadge(userId, user.username, badgeKey);
+      const awarded = await awardBadge(userId, user.username, badgeKey);
+      if (awarded) {
+        await prisma.user.update({
+          where: { id: userId },
+          data: { referralPoints: { increment: bonusPoints } },
+        });
+      }
     }
   }
 }
@@ -117,6 +164,31 @@ export async function checkCriticBadge(userId: string): Promise<void> {
   if (!user) return;
 
   await awardBadge(userId, user.username, "critic");
+}
+
+/** Generates a referral code for use when creating a new user. */
+export function createReferralCode(): string {
+  return generateReferralCode();
+}
+
+/** Backfills a referral code for a user that doesn't have one yet (e.g. created before this feature). */
+export async function ensureReferralCode(userId: string): Promise<string> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { referralCode: true } });
+  if (user?.referralCode) return user.referralCode;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateReferralCode();
+    try {
+      await prisma.user.update({ where: { id: userId }, data: { referralCode: code } });
+      return code;
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+        throw error;
+      }
+      // code collision, retry with a new one
+    }
+  }
+  throw new Error("Failed to generate a unique referral code");
 }
 
 export async function getBadgesForUser(userId: string) {
