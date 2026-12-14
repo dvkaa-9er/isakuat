@@ -9,6 +9,8 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json package-lock.json ./
+# postinstall runs `prisma generate`, which needs the schema present.
+COPY prisma ./prisma
 RUN npm ci
 
 FROM base AS builder
