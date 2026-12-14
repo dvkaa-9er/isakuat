@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { devToggleSubscriptionAction } from "@/lib/actions/subscription";
 import { getReadingHistoryForUser } from "@/lib/actions/history";
+import { getBadgesForUser } from "@/lib/gamification";
 import { prisma } from "@/lib/db";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -22,13 +23,14 @@ export default async function AccountPage() {
     redirect("/login");
   }
 
-  const [bookmarks, history] = await Promise.all([
+  const [bookmarks, history, badges] = await Promise.all([
     prisma.bookmark.findMany({
       where: { userId: user.id },
       include: { title: { select: { slug: true, name: true, coverUrl: true } } },
       orderBy: { createdAt: "desc" },
     }),
     getReadingHistoryForUser(user.id),
+    getBadgesForUser(user.id),
   ]);
 
   const isSubscriptionActive =
@@ -101,6 +103,34 @@ export default async function AccountPage() {
           This is a development/demo toggle only. Real billing is not wired up yet — no payment
           is processed and no money changes hands.
         </p>
+      </section>
+
+      {/* Reading streak + badges */}
+      <section className="mt-6 rounded-lg border border-border bg-surface p-6">
+        <h2 className="text-lg font-semibold">Reading streak</h2>
+        <p className="mt-3 text-2xl font-bold">
+          🔥 {user.currentStreak} {user.currentStreak === 1 ? "day" : "days"}
+        </p>
+        <p className="mt-1 text-xs text-muted">Longest streak: {user.longestStreak} days</p>
+
+        <h3 className="mt-6 text-sm font-semibold">Badges</h3>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+          {badges.map((badge) => (
+            <div
+              key={badge.key}
+              className={`rounded-md border p-3 text-center ${
+                badge.earned
+                  ? "border-primary/40 bg-primary/10"
+                  : "border-border bg-surface-raised opacity-50"
+              }`}
+              title={badge.description}
+            >
+              <p className="text-2xl">{badge.earned ? "🏅" : "🔒"}</p>
+              <p className="mt-1 text-xs font-medium text-foreground">{badge.name}</p>
+              <p className="mt-0.5 text-[10px] text-muted">{badge.description}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Bookmarks */}

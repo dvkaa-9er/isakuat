@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { recordReadingStreak } from "@/lib/gamification";
 
 /**
  * Records that the current user (if signed in) read a chapter.
@@ -16,6 +17,8 @@ export async function recordReadingProgress(titleId: string, chapterId: string):
     update: { chapterId, readAt: new Date() },
     create: { userId: user.id, titleId, chapterId },
   });
+
+  await recordReadingStreak(user.id);
 }
 
 export async function getReadingHistoryForUser(userId: string) {

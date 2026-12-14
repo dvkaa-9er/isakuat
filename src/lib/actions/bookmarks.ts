@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { checkCollectorBadge } from "@/lib/gamification";
 import type { ActionResult } from "@/lib/actions/auth";
 
 export async function toggleBookmarkAction(titleId: string, titleSlug: string): Promise<ActionResult> {
@@ -17,6 +18,7 @@ export async function toggleBookmarkAction(titleId: string, titleSlug: string): 
       await prisma.bookmark.delete({ where: { userId_titleId: { userId: user.id, titleId } } });
     } else {
       await prisma.bookmark.create({ data: { userId: user.id, titleId } });
+      await checkCollectorBadge(user.id);
     }
 
     revalidatePath(`/titles/${titleSlug}`);
