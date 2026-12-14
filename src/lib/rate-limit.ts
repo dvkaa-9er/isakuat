@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 
-type Bucket = { count: number; resetAt: number };
+type Bucket = { count: number; resetAt: number; blockedHits: number };
 
 const buckets = new Map<string, Bucket>();
 
@@ -17,8 +17,15 @@ function sweepExpired(now: number) {
  * Fixed-window rate limiter, in-memory and per-process - fine for a single
  * app server. Swap for a Redis-backed store before running multiple
  * instances, since each instance would otherwise track its own counts.
+ *
+ * `scope` is a short label (e.g. "login-account") used only for the console
+ * warning emitted when a request is blocked - it has no effect on the
+ * limiting itself, which is keyed entirely by `key`. Logging here is a
+ * stopgap until real error tracking/alerting (see production checklist
+ * item 8) picks these warnings up.
  */
 export function checkRateLimit(
+  scope: string,
   key: string,
   limit: number,
   windowMs: number,
@@ -28,12 +35,17 @@ export function checkRateLimit(
 
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
+    buckets.set(key, { count: 1, resetAt: now + windowMs, blockedHits: 0 });
     return { allowed: true, retryAfterMs: 0 };
   }
 
   if (bucket.count >= limit) {
-    return { allowed: false, retryAfterMs: bucket.resetAt - now };
+    bucket.blockedHits += 1;
+    const retryAfterMs = bucket.resetAt - now;
+    console.warn(
+      `[rate-limit] blocked scope=${scope} key=${key} limit=${limit} blockedHits=${bucket.blockedHits} retryAfterMs=${retryAfterMs}`,
+    );
+    return { allowed: false, retryAfterMs };
   }
 
   bucket.count += 1;

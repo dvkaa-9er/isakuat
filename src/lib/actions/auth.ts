@@ -21,7 +21,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
   const { email, username, password } = parsed.data;
 
   const ip = await getClientIp();
-  const registerLimit = checkRateLimit(`register:${ip}`, 10, 60 * 60 * 1000);
+  const registerLimit = checkRateLimit("register", `register:${ip}`, 10, 60 * 60 * 1000);
   if (!registerLimit.allowed) {
     return {
       ok: false,
@@ -83,14 +83,14 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
   const { email, password } = parsed.data;
 
   const ip = await getClientIp();
-  const perAccountLimit = checkRateLimit(`login:${ip}:${email}`, 5, 15 * 60 * 1000);
+  const perAccountLimit = checkRateLimit("login-account", `login:${ip}:${email}`, 5, 15 * 60 * 1000);
   if (!perAccountLimit.allowed) {
     return {
       ok: false,
       error: `Too many attempts. Try again in ${formatRetryAfter(perAccountLimit.retryAfterMs)}.`,
     };
   }
-  const perIpLimit = checkRateLimit(`login-ip:${ip}`, 20, 15 * 60 * 1000);
+  const perIpLimit = checkRateLimit("login-ip", `login-ip:${ip}`, 20, 15 * 60 * 1000);
   if (!perIpLimit.allowed) {
     return {
       ok: false,

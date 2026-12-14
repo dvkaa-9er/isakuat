@@ -31,14 +31,19 @@ export async function requestPasswordResetAction(
   const { email } = parsed.data;
 
   const ip = await getClientIp();
-  const perAccountLimit = checkRateLimit(`forgot-password:${ip}:${email}`, 3, 15 * 60 * 1000);
+  const perAccountLimit = checkRateLimit(
+    "forgot-password-account",
+    `forgot-password:${ip}:${email}`,
+    3,
+    15 * 60 * 1000,
+  );
   if (!perAccountLimit.allowed) {
     return {
       ok: false,
       error: `Too many requests. Try again in ${formatRetryAfter(perAccountLimit.retryAfterMs)}.`,
     };
   }
-  const perIpLimit = checkRateLimit(`forgot-password-ip:${ip}`, 10, 15 * 60 * 1000);
+  const perIpLimit = checkRateLimit("forgot-password-ip", `forgot-password-ip:${ip}`, 10, 15 * 60 * 1000);
   if (!perIpLimit.allowed) {
     return {
       ok: false,
