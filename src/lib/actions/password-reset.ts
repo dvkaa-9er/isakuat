@@ -1,0 +1,78 @@
+"use server";
+
+import { randomBytes, createHash } from "crypto";
+import { prisma } from "@/lib/db";
+import { hashPassword } from "@/lib/auth";
+import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validators";
+import type { ActionResult } from "@/lib/actions/auth";
+
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function hashToken(rawToken: string) {
+  return createHash("sha256").update(rawToken).digest("hex");
+}
+
+/**
+ * No email provider is configured yet, so this returns the reset link
+ * directly instead of sending it — clearly dev-only. Swap in a real mailer
+ * before launch and stop returning devResetUrl.
+ */
+export type RequestPasswordResetResult = { ok: true; devResetUrl?: string } | { ok: false; error: string };
+
+export async function requestPasswordResetAction(
+  formData: FormData,
+): Promise<RequestPasswordResetResult> {
+  const parsed = forgotPasswordSchema.safeParse({ email: formData.get("email") });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid email" };
+  }
+
+  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+
+  // Always respond the same way whether or not the email matched, so this
+  // can't be used to enumerate registered accounts.
+  if (!user) {
+    return { ok: true };
+  }
+
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+
+  const rawToken = randomBytes(32).toString("hex");
+  await prisma.passwordResetToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(rawToken),
+      expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+    },
+  });
+
+  return { ok: true, devResetUrl: `/reset-password?token=${rawToken}` };
+}
+
+export async function resetPasswordAction(formData: FormData): Promise<ActionResult> {
+  const parsed = resetPasswordSchema.safeParse({
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { token, password } = parsed.data;
+
+  const resetToken = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+  });
+
+  if (!resetToken || resetToken.expiresAt < new Date()) {
+    return { ok: false, error: "This reset link is invalid or has expired" };
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: resetToken.userId }, data: { passwordHash } }),
+    prisma.passwordResetToken.deleteMany({ where: { userId: resetToken.userId } }),
+  ]);
+
+  return { ok: true };
+}
