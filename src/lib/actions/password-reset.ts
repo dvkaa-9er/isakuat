@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validators";
 import type { ActionResult } from "@/lib/actions/auth";
+import { checkRateLimit, formatRetryAfter, getClientIp } from "@/lib/rate-limit";
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -27,7 +28,25 @@ export async function requestPasswordResetAction(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid email" };
   }
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  const { email } = parsed.data;
+
+  const ip = await getClientIp();
+  const perAccountLimit = checkRateLimit(`forgot-password:${ip}:${email}`, 3, 15 * 60 * 1000);
+  if (!perAccountLimit.allowed) {
+    return {
+      ok: false,
+      error: `Too many requests. Try again in ${formatRetryAfter(perAccountLimit.retryAfterMs)}.`,
+    };
+  }
+  const perIpLimit = checkRateLimit(`forgot-password-ip:${ip}`, 10, 15 * 60 * 1000);
+  if (!perIpLimit.allowed) {
+    return {
+      ok: false,
+      error: `Too many requests. Try again in ${formatRetryAfter(perIpLimit.retryAfterMs)}.`,
+    };
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
 
   // Always respond the same way whether or not the email matched, so this
   // can't be used to enumerate registered accounts.

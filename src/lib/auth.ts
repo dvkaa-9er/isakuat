@@ -7,9 +7,23 @@ import { prisma } from "@/lib/db";
 const SESSION_COOKIE = "isakuat_session";
 const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
+const DEV_SESSION_SECRET = "dev-only-secret-change-me-in-production-0123456789";
+
 function getSecretKey() {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
+
+  if (process.env.NODE_ENV === "production") {
+    if (secret === DEV_SESSION_SECRET) {
+      throw new Error(
+        "SESSION_SECRET is still the development placeholder - set a real, random secret before running in production",
+      );
+    }
+    if (secret.length < 32) {
+      throw new Error("SESSION_SECRET is too short for production - use at least 32 random characters");
+    }
+  }
+
   return new TextEncoder().encode(secret);
 }
 

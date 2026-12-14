@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/lib/auth";
 import { loginSchema, registerSchema } from "@/lib/validators";
 import { createReferralCode } from "@/lib/gamification";
+import { checkRateLimit, formatRetryAfter, getClientIp } from "@/lib/rate-limit";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -18,6 +19,15 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
   const { email, username, password } = parsed.data;
+
+  const ip = await getClientIp();
+  const registerLimit = checkRateLimit(`register:${ip}`, 10, 60 * 60 * 1000);
+  if (!registerLimit.allowed) {
+    return {
+      ok: false,
+      error: `Too many signup attempts. Try again in ${formatRetryAfter(registerLimit.retryAfterMs)}.`,
+    };
+  }
 
   const existing = await prisma.user.findFirst({
     where: { OR: [{ email }, { username }] },
@@ -71,6 +81,22 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     return { ok: false, error: "Invalid email or password" };
   }
   const { email, password } = parsed.data;
+
+  const ip = await getClientIp();
+  const perAccountLimit = checkRateLimit(`login:${ip}:${email}`, 5, 15 * 60 * 1000);
+  if (!perAccountLimit.allowed) {
+    return {
+      ok: false,
+      error: `Too many attempts. Try again in ${formatRetryAfter(perAccountLimit.retryAfterMs)}.`,
+    };
+  }
+  const perIpLimit = checkRateLimit(`login-ip:${ip}`, 20, 15 * 60 * 1000);
+  if (!perIpLimit.allowed) {
+    return {
+      ok: false,
+      error: `Too many attempts. Try again in ${formatRetryAfter(perIpLimit.retryAfterMs)}.`,
+    };
+  }
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
