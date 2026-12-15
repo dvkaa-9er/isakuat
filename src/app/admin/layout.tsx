@@ -1,20 +1,25 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 
-const NAV_LINKS = [
+const BASE_NAV_LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/titles", label: "Titles" },
-  { href: "/admin/users", label: "Users" },
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
+  let isAdmin = false;
   try {
-    await requireAdmin();
+    const user = await requireStaff();
+    isAdmin = user.role === "ADMIN";
   } catch {
     redirect("/");
   }
+
+  const navLinks = isAdmin
+    ? [...BASE_NAV_LINKS, { href: "/admin/users", label: "Users" }]
+    : BASE_NAV_LINKS;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -23,7 +28,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           <span className="mr-4 text-sm font-semibold uppercase tracking-wide text-accent">
             Admin
           </span>
-          {NAV_LINKS.map((link) => (
+          {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
