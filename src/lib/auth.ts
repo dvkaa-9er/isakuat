@@ -132,4 +132,14 @@ export async function requireAdmin() {
   return user;
 }
 
+/**
+ * ADMIN or PUBLISHER - content management (titles/chapters/pages). User
+ * management stays ADMIN-only; use requireAdmin() for that.
+ */
+export async function requireStaff() {
+  const user = await requireUser();
+  if (user.role !== "ADMIN" && user.role !== "PUBLISHER") throw new AuthError("Not authorized");
+  return user;
+}
+
 export class AuthError extends Error {}

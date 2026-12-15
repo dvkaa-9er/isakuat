@@ -37,7 +37,7 @@ export default async function Header() {
               >
                 {user.username}
               </Link>
-              {user.role === "ADMIN" && (
+              {(user.role === "ADMIN" || user.role === "PUBLISHER") && (
                 <Link
                   href="/admin"
                   className="rounded-md border border-border px-3 py-1.5 text-sm transition-colors hover:border-primary hover:text-primary"
