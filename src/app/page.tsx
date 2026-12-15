@@ -4,12 +4,14 @@ import {
   NOVEL_TYPES,
   getHeroTitles,
   getLatestUpdatesGrouped,
+  getPopularTitles,
   getTrendingTitles,
   withAverageRatings,
 } from "@/lib/homepage";
 import HeroCarousel from "@/components/HeroCarousel";
 import TitleRow from "@/components/TitleRow";
 import LatestUpdatesList from "@/components/LatestUpdatesList";
+import PopularSidebar from "@/components/PopularSidebar";
 
 const LATEST_UPDATES_PAGE_SIZE = 12;
 
@@ -26,12 +28,16 @@ export default async function Home({ searchParams }: HomeProps) {
   const pageParam = Number(firstParam(sp.page));
   const page = Number.isFinite(pageParam) && pageParam > 0 ? Math.floor(pageParam) : 1;
 
-  const [heroTitles, trendingComics, trendingNovels, latestUpdates] = await Promise.all([
-    getHeroTitles(5),
-    getTrendingTitles(COMIC_TYPES, 10),
-    getTrendingTitles(NOVEL_TYPES, 10),
-    getLatestUpdatesGrouped(page, LATEST_UPDATES_PAGE_SIZE),
-  ]);
+  const [heroTitles, trendingComics, trendingNovels, latestUpdates, popularWeekly, popularMonthly, popularAllTime] =
+    await Promise.all([
+      getHeroTitles(5),
+      getTrendingTitles(COMIC_TYPES, 10),
+      getTrendingTitles(NOVEL_TYPES, 10),
+      getLatestUpdatesGrouped(page, LATEST_UPDATES_PAGE_SIZE),
+      getPopularTitles("weekly", 10),
+      getPopularTitles("monthly", 10),
+      getPopularTitles("allTime", 10),
+    ]);
 
   const [comicsWithRatings, novelsWithRatings] = await Promise.all([
     withAverageRatings(trendingComics),
@@ -81,7 +87,14 @@ export default async function Home({ searchParams }: HomeProps) {
 
       <TitleRow heading="Trending Novels" titles={novelsWithRatings} viewAllHref="/browse?type=NOVEL" />
 
-      <LatestUpdatesList titles={latestUpdates.titles} page={page} totalPages={totalPages} />
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          <LatestUpdatesList titles={latestUpdates.titles} page={page} totalPages={totalPages} />
+        </div>
+        <div className="w-full lg:w-72 lg:shrink-0">
+          <PopularSidebar weekly={popularWeekly} monthly={popularMonthly} allTime={popularAllTime} />
+        </div>
+      </div>
     </div>
   );
 }
