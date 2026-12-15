@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccessChapter } from "@/lib/access";
 import { recordReadingProgress } from "@/lib/actions/history";
+import { recordChapterView } from "@/lib/actions/views";
 import ChapterReader from "@/components/ChapterReader";
 import CommentSection from "@/components/CommentSection";
 
@@ -50,7 +51,10 @@ export default async function ChapterPage({ params }: ChapterPageProps) {
   ]);
 
   if (allowed) {
-    await recordReadingProgress(title.id, chapter.id);
+    await Promise.all([
+      recordReadingProgress(title.id, chapter.id),
+      recordChapterView(chapter.id, title.id),
+    ]);
   }
 
   const navBar = (

@@ -110,6 +110,7 @@ model Title {
   history   ReadingHistory[]
   comments  Comment[]
   ratings   Rating[]
+  views     ChapterView[]
 }
 
 model TitleGenre {
@@ -134,6 +135,7 @@ model Chapter {
   pages   Page[]
   history ReadingHistory[]
   comments Comment[]
+  views   ChapterView[]
 
   @@unique([titleId, number])
 }
@@ -147,6 +149,23 @@ model Page {
   chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
 
   @@unique([chapterId, index])
+}
+
+// One row per chapter page view, logged regardless of login state - this is
+// a popularity signal (Trending/Popular), not per-user progress (that's
+// ReadingHistory). titleId is denormalized so trending-by-title queries
+// don't need to join through Chapter.
+model ChapterView {
+  id        String   @id @default(cuid())
+  chapterId String
+  titleId   String
+  viewedAt  DateTime @default(now())
+
+  chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  title   Title   @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@index([titleId, viewedAt])
+  @@index([chapterId])
 }
 
 model Bookmark {
