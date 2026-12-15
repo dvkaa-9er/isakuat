@@ -1,28 +1,44 @@
-# fly.toml app configuration file generated for isakuat on 2026-12-15T03:13:04Z
+# Fly.io app config. App names are global on Fly - if "isakuat" is taken,
+# change `app` here and it'll just become <name>.fly.dev.
 #
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'isakuat'
-primary_region = 'iad'
+# Region "nrt" (Tokyo) - closest Fly region to Mongolia-based traffic.
+# Other reasonable choices: "hkg" (Hong Kong), "sin" (Singapore).
+app = "isakuat"
+primary_region = "nrt"
 
 [build]
+
 [env]
-  DATABASE_URL = 'file:/data/isakuat.db'
-  NODE_ENV = 'production'
-  UPLOADS_DIR = '/data/uploads'
+  NODE_ENV = "production"
+  # Both point into the persistent volume mounted below, so the database
+  # and uploaded chapter images both survive restarts and redeploys.
+  DATABASE_URL = "file:/data/isakuat.db"
+  UPLOADS_DIR = "/data/uploads"
+
+# Secrets (set once via `fly secrets set`, never put here):
+#   SESSION_SECRET        - required in production, see src/lib/auth.ts
+#   ADMIN_EMAIL           - used only if you run `npm run db:seed` manually
+#   ADMIN_PASSWORD        - used only if you run `npm run db:seed` manually
+#   BUCKET_NAME           - turns on continuous SQLite backup via Litestream
+#                           (see litestream.yml); `fly storage create` makes
+#                           a Tigris bucket and prints this plus the two
+#                           credentials below
+#   AWS_ACCESS_KEY_ID     - Tigris/S3 credential for the bucket above
+#   AWS_SECRET_ACCESS_KEY - Tigris/S3 credential for the bucket above
 
 [[mounts]]
-  source = 'isakuat_data'
-  destination = '/data'
+  source = "isakuat_data"
+  destination = "/data"
 
 [http_service]
-  internal_port = 8080
+  internal_port = 3000
   force_https = true
-  auto_stop_machines = 'off'
+  # Always-on: never let the one machine sleep between requests, so
+  # real users never hit a cold start.
+  auto_stop_machines = false
   auto_start_machines = true
   min_machines_running = 1
 
 [[vm]]
-  size = 'shared-cpu-1x'
-  memory = '1gb'
+  size = "shared-cpu-1x"
+  memory = "1gb"
