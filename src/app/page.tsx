@@ -8,10 +8,13 @@ import {
   getTrendingTitles,
   withAverageRatings,
 } from "@/lib/homepage";
+import { getCurrentUser } from "@/lib/auth";
+import { getReadingHistoryForUser } from "@/lib/actions/history";
 import HeroCarousel from "@/components/HeroCarousel";
 import TitleRow from "@/components/TitleRow";
 import LatestUpdatesList from "@/components/LatestUpdatesList";
 import PopularSidebar from "@/components/PopularSidebar";
+import ContinueReadingRow from "@/components/ContinueReadingRow";
 
 const LATEST_UPDATES_PAGE_SIZE = 12;
 
@@ -28,7 +31,9 @@ export default async function Home({ searchParams }: HomeProps) {
   const pageParam = Number(firstParam(sp.page));
   const page = Number.isFinite(pageParam) && pageParam > 0 ? Math.floor(pageParam) : 1;
 
-  const [heroTitles, trendingComics, trendingNovels, latestUpdates, popularWeekly, popularMonthly, popularAllTime] =
+  const user = await getCurrentUser();
+
+  const [heroTitles, trendingComics, trendingNovels, latestUpdates, popularWeekly, popularMonthly, popularAllTime, readingHistory] =
     await Promise.all([
       getHeroTitles(5),
       getTrendingTitles(COMIC_TYPES, 10),
@@ -37,7 +42,16 @@ export default async function Home({ searchParams }: HomeProps) {
       getPopularTitles("weekly", 10),
       getPopularTitles("monthly", 10),
       getPopularTitles("allTime", 10),
+      user ? getReadingHistoryForUser(user.id) : Promise.resolve([]),
     ]);
+
+  const continueReadingItems = readingHistory.slice(0, 10).map((entry) => ({
+    titleSlug: entry.title.slug,
+    titleName: entry.title.name,
+    coverUrl: entry.title.coverUrl,
+    chapterNumber: entry.chapter.number,
+    chapterName: entry.chapter.name,
+  }));
 
   const [comicsWithRatings, novelsWithRatings] = await Promise.all([
     withAverageRatings(trendingComics),
@@ -78,6 +92,8 @@ export default async function Home({ searchParams }: HomeProps) {
           </div>
         </section>
       )}
+
+      <ContinueReadingRow items={continueReadingItems} />
 
       <TitleRow
         heading="Trending Comics"
