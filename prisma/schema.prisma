@@ -101,6 +101,7 @@ model Title {
   coverUrl    String?
   type        TitleType   @default(MANGA)
   status      TitleStatus @default(ONGOING)
+  isEditorsPick Boolean   @default(false)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -219,4 +220,13 @@ model Rating {
   title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
 
   @@id([userId, titleId])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

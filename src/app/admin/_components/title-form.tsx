@@ -16,6 +16,7 @@ type TitleFormProps = {
     status?: string;
     coverUrl?: string | null;
     genres?: string;
+    isEditorsPick?: boolean;
   };
   /**
    * When true, a successful submit with a returned `slug` navigates to that
@@ -165,6 +166,16 @@ export default function TitleForm({
           className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
         />
       </div>
+
+      <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+        <input
+          type="checkbox"
+          name="isEditorsPick"
+          defaultChecked={defaultValues?.isEditorsPick ?? false}
+          className="h-4 w-4 rounded border-border"
+        />
+        Editor&apos;s Pick (featured on the homepage)
+      </label>
 
       <button
         type="submit"

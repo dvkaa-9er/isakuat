@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAdmin, requireStaff } from "@/lib/auth";
-import { chapterSchema, titleSchema } from "@/lib/validators";
+import { announcementSchema, chapterSchema, titleSchema } from "@/lib/validators";
 import { slugify } from "@/lib/slug";
 import { saveUploadedImage } from "@/lib/upload";
 import type { ActionResult } from "@/lib/actions/auth";
@@ -38,12 +38,13 @@ export async function createTitleAction(formData: FormData): Promise<ActionResul
     status: formData.get("status"),
     coverUrl: formData.get("coverUrl") || null,
     genreNames,
+    isEditorsPick: formData.get("isEditorsPick") === "on" || formData.get("isEditorsPick") === "true",
   });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { name, description, type, status, coverUrl, genreNames: genres } = parsed.data;
+  const { name, description, type, status, coverUrl, genreNames: genres, isEditorsPick } = parsed.data;
   const slug = await uniqueSlugFor(name);
 
   const title = await prisma.title.create({
@@ -54,6 +55,7 @@ export async function createTitleAction(formData: FormData): Promise<ActionResul
       type,
       status,
       coverUrl: coverUrl || null,
+      isEditorsPick,
       genres: {
         create: await Promise.all(
           genres.map(async (genreName) => ({
@@ -94,12 +96,13 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
     status: formData.get("status"),
     coverUrl: formData.get("coverUrl") || null,
     genreNames,
+    isEditorsPick: formData.get("isEditorsPick") === "on" || formData.get("isEditorsPick") === "true",
   });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { name, description, type, status, coverUrl, genreNames: genres } = parsed.data;
+  const { name, description, type, status, coverUrl, genreNames: genres, isEditorsPick } = parsed.data;
 
   await prisma.$transaction([
     prisma.titleGenre.deleteMany({ where: { titleId } }),
@@ -111,6 +114,7 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
         type,
         status,
         coverUrl: coverUrl || null,
+        isEditorsPick,
         genres: {
           create: await Promise.all(
             genres.map(async (genreName) => ({
@@ -129,6 +133,7 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
 
   revalidatePath("/admin/titles");
   revalidatePath(`/titles/${existing.slug}`);
+  revalidatePath("/");
   return { ok: true };
 }
 
@@ -254,5 +259,68 @@ export async function setUserRoleAction(userId: string, role: Role): Promise<Act
 
   await prisma.user.update({ where: { id: userId }, data: { role } });
   revalidatePath("/admin/users");
+  return { ok: true };
+}
+
+export async function createAnnouncementAction(formData: FormData): Promise<ActionResult> {
+  try {
+    await requireStaff();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const parsed = announcementSchema.safeParse({
+    title: formData.get("title"),
+    body: formData.get("body"),
+    isActive: formData.get("isActive") === "on" || formData.get("isActive") === "true",
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  await prisma.announcement.create({ data: parsed.data });
+
+  revalidatePath("/admin/announcements");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function updateAnnouncementAction(
+  announcementId: string,
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    await requireStaff();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const parsed = announcementSchema.safeParse({
+    title: formData.get("title"),
+    body: formData.get("body"),
+    isActive: formData.get("isActive") === "on" || formData.get("isActive") === "true",
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  await prisma.announcement.update({ where: { id: announcementId }, data: parsed.data });
+
+  revalidatePath("/admin/announcements");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function deleteAnnouncementAction(announcementId: string): Promise<ActionResult> {
+  try {
+    await requireStaff();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  await prisma.announcement.delete({ where: { id: announcementId } });
+
+  revalidatePath("/admin/announcements");
+  revalidatePath("/");
   return { ok: true };
 }

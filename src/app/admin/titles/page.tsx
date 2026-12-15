@@ -46,7 +46,14 @@ export default async function AdminTitlesPage() {
               <tbody className="divide-y divide-border">
                 {titles.map((title) => (
                   <tr key={title.id}>
-                    <td className="px-4 py-3 text-foreground">{title.name}</td>
+                    <td className="px-4 py-3 text-foreground">
+                      {title.name}
+                      {title.isEditorsPick && (
+                        <span className="ml-2 text-xs text-accent" title="Editor's Pick">
+                          ★
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-muted">{title.type}</td>
                     <td className="px-4 py-3 text-muted">{title.status}</td>
                     <td className="px-4 py-3 text-muted">{title._count.chapters}</td>

@@ -72,6 +72,7 @@ export default async function AdminTitleDetailPage({ params }: AdminTitleDetailP
             status: title.status,
             coverUrl: title.coverUrl,
             genres: genresValue,
+            isEditorsPick: title.isEditorsPick,
           }}
         />
       </section>
