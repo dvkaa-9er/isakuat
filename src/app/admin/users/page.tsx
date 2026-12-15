@@ -1,18 +1,28 @@
+import { redirect } from "next/navigation";
+import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { setUserRoleAction } from "@/lib/actions/admin";
 import ConfirmSubmitButton from "@/app/admin/_components/confirm-submit-button";
 
-async function setUserRole(userId: string, role: "USER" | "ADMIN") {
+const ALL_ROLES: Role[] = ["USER", "PUBLISHER", "ADMIN"];
+
+async function setUserRole(userId: string, role: Role) {
   "use server";
   await setUserRoleAction(userId, role);
 }
 
 export default async function AdminUsersPage() {
-  const [users, currentUser] = await Promise.all([
-    prisma.user.findMany({ orderBy: { createdAt: "desc" } }),
-    getCurrentUser(),
-  ]);
+  // This page stays ADMIN-only even though the layout also lets PUBLISHER
+  // in for the rest of /admin - a PUBLISHER should never grant roles.
+  let currentUser;
+  try {
+    currentUser = await requireAdmin();
+  } catch {
+    redirect("/admin");
+  }
+
+  const users = await prisma.user.findMany({ orderBy: { createdAt: "desc" } });
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,7 +46,7 @@ export default async function AdminUsersPage() {
           <tbody className="divide-y divide-border">
             {users.map((user) => {
               const isSelf = user.id === currentUser?.id;
-              const nextRole = user.role === "ADMIN" ? "USER" : "ADMIN";
+              const otherRoles = ALL_ROLES.filter((role) => role !== user.role);
               return (
                 <tr key={user.id}>
                   <td className="px-4 py-3 text-foreground">{user.username}</td>
@@ -60,14 +70,18 @@ export default async function AdminUsersPage() {
                     {isSelf ? (
                       <span className="text-xs text-muted">This is you</span>
                     ) : (
-                      <form action={setUserRole.bind(null, user.id, nextRole)}>
-                        <ConfirmSubmitButton
-                          confirmMessage={`Change ${user.username}'s role to ${nextRole}?`}
-                          className="text-xs font-medium text-accent hover:underline"
-                        >
-                          Make {nextRole}
-                        </ConfirmSubmitButton>
-                      </form>
+                      <div className="flex flex-wrap gap-3">
+                        {otherRoles.map((role) => (
+                          <form key={role} action={setUserRole.bind(null, user.id, role)}>
+                            <ConfirmSubmitButton
+                              confirmMessage={`Change ${user.username}'s role to ${role}?`}
+                              className="text-xs font-medium text-accent hover:underline"
+                            >
+                              Make {role}
+                            </ConfirmSubmitButton>
+                          </form>
+                        ))}
+                      </div>
                     )}
                   </td>
                 </tr>

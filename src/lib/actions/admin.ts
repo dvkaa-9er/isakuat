@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireStaff } from "@/lib/auth";
 import { chapterSchema, titleSchema } from "@/lib/validators";
 import { slugify } from "@/lib/slug";
 import { saveUploadedImage } from "@/lib/upload";
@@ -23,7 +24,7 @@ async function uniqueSlugFor(name: string, excludeId?: string): Promise<string> 
 
 export async function createTitleAction(formData: FormData): Promise<ActionResult & { slug?: string }> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -76,7 +77,7 @@ export async function createTitleAction(formData: FormData): Promise<ActionResul
 
 export async function updateTitleAction(titleId: string, formData: FormData): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -133,7 +134,7 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
 
 export async function deleteTitleAction(titleId: string): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -147,7 +148,7 @@ export async function deleteTitleAction(titleId: string): Promise<ActionResult> 
 
 export async function createChapterAction(formData: FormData): Promise<ActionResult & { chapterId?: string }> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -198,7 +199,7 @@ export async function createChapterAction(formData: FormData): Promise<ActionRes
 
 export async function deleteChapterAction(chapterId: string, titleId: string): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -215,7 +216,7 @@ export async function deleteChapterAction(chapterId: string, titleId: string): P
 
 export async function addPagesToChapterAction(chapterId: string, formData: FormData): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -244,7 +245,7 @@ export async function addPagesToChapterAction(chapterId: string, formData: FormD
   return { ok: true };
 }
 
-export async function setUserRoleAction(userId: string, role: "USER" | "ADMIN"): Promise<ActionResult> {
+export async function setUserRoleAction(userId: string, role: Role): Promise<ActionResult> {
   try {
     await requireAdmin();
   } catch {
