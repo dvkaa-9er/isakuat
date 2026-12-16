@@ -9,6 +9,7 @@ export default async function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
+      <div className="h-1 bg-gradient-brand-full" />
       <div className="relative mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
           <Image
@@ -19,7 +20,7 @@ export default async function Header() {
             className="h-10 w-10 rounded-full object-cover"
           />
           <span>
-            Isaku<span className="text-accent">AT</span>
+            Isaku<span className="text-gradient-brand">AT</span>
           </span>
         </Link>
 

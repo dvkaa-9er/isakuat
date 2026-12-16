@@ -12,6 +12,8 @@
   --accent: #f7d207;
   --danger: #ef4444;
   --success: #22c55e;
+  --gradient-brand: linear-gradient(135deg, #ff00ba 0%, #f7d207 100%);
+  --gradient-brand-full: linear-gradient(90deg, #ff00ba 0%, #f7d207 33%, #ffffff 66%, #000000 100%);
 }
 
 @theme inline {
@@ -42,4 +44,25 @@ body {
 ::selection {
   background: var(--primary);
   color: var(--primary-foreground);
+}
+
+/*
+ * Tailwind generates `.bg-primary` inside its own @layer, which always
+ * loses the cascade to an unlayered rule like this one - so this safely
+ * turns every solid-pink button/surface into the brand gradient without
+ * having to touch each usage site.
+ */
+.bg-primary {
+  background-image: var(--gradient-brand);
+}
+
+.text-gradient-brand {
+  background-image: var(--gradient-brand);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.bg-gradient-brand-full {
+  background-image: var(--gradient-brand-full);
 }
