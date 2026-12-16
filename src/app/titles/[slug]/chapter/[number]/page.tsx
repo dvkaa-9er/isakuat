@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccessChapter } from "@/lib/access";
+import { signUploadUrl } from "@/lib/signedUrl";
 import { recordReadingProgress } from "@/lib/actions/history";
 import { recordChapterView } from "@/lib/actions/views";
 import ChapterReader from "@/components/ChapterReader";
@@ -107,7 +108,19 @@ export default async function ChapterPage({ params }: ChapterPageProps) {
       {navBar}
 
       {allowed ? (
-        <ChapterReader pages={chapter.pages} />
+        <ChapterReader
+          pages={
+            chapter.isPremium
+              ? chapter.pages.map((page) => ({
+                  ...page,
+                  // Minted fresh per render - the uploads route enforces
+                  // both the signature and its 10-minute expiry, so a
+                  // premium page's URL can't be copied and reused later.
+                  imageUrl: signUploadUrl(page.imageUrl, 600),
+                }))
+              : chapter.pages
+          }
+        />
       ) : (
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 rounded-lg border border-border bg-surface p-10 text-center">
           <span className="text-3xl" aria-hidden>

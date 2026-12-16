@@ -1,6 +1,7 @@
 import { stat, readFile } from "fs/promises";
 import path from "path";
 import { resolveUploadPath } from "@/lib/upload";
+import { verifyUploadSignature } from "@/lib/signedUrl";
 
 // Serves files written by saveUploadedImage(). This exists instead of
 // public/uploads because Next.js snapshots the public folder at server
@@ -22,7 +23,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 type RouteParams = { params: Promise<{ path: string[] }> };
 
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   const { path: segments } = await params;
 
   let filePath: string;
@@ -38,6 +39,18 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return new Response("Not found", { status: 404 });
   }
 
+  // Premium chapter pages are saved under a "premium/" subdir (see admin.ts)
+  // and require a valid, unexpired signature minted by signUploadUrl() -
+  // otherwise the raw URL would bypass the paywall for anyone who has it.
+  const isPremium = segments[0] === "premium";
+  if (isPremium) {
+    const url = new URL(request.url);
+    const ok = verifyUploadSignature(url.pathname, url.searchParams.get("exp"), url.searchParams.get("sig"));
+    if (!ok) {
+      return new Response("Not found", { status: 404 });
+    }
+  }
+
   try {
     const fileStat = await stat(filePath);
     if (!fileStat.isFile()) {
@@ -49,9 +62,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
       headers: {
         "Content-Type": contentType,
         "Content-Length": String(fileStat.size),
-        // Uploaded filenames are random UUIDs - the same URL never points
-        // to different content, so this is safe to cache aggressively.
-        "Cache-Control": "public, max-age=31536000, immutable",
+        // Premium URLs embed their own expiry and are re-signed on every
+        // page render, so caching one for as long as the signature is
+        // valid is safe but caching it past that would serve stale access.
+        // Free content's URLs are permanent, so they can cache forever.
+        "Cache-Control": isPremium ? "private, max-age=600" : "public, max-age=31536000, immutable",
       },
     });
   } catch {
