@@ -187,9 +187,10 @@ export async function createChapterAction(formData: FormData): Promise<ActionRes
 
   const pageFiles = formData.getAll("pages").filter((f): f is File => f instanceof File && f.size > 0);
   if (pageFiles.length > 0) {
+    const subdir = `${chapter.isPremium ? "premium/" : ""}${title.id}/${chapter.id}`;
     const savedUrls: string[] = [];
     for (const file of pageFiles) {
-      const url = await saveUploadedImage(file, `${title.id}/${chapter.id}`);
+      const url = await saveUploadedImage(file, subdir);
       savedUrls.push(url);
     }
     await prisma.page.createMany({
@@ -235,10 +236,11 @@ export async function addPagesToChapterAction(chapterId: string, formData: FormD
   const pageFiles = formData.getAll("pages").filter((f): f is File => f instanceof File && f.size > 0);
   if (pageFiles.length === 0) return { ok: false, error: "No files provided" };
 
+  const subdir = `${chapter.isPremium ? "premium/" : ""}${chapter.title.id}/${chapter.id}`;
   let nextIndex = (chapter.pages[0]?.index ?? -1) + 1;
   const data: { chapterId: string; index: number; imageUrl: string }[] = [];
   for (const file of pageFiles) {
-    const url = await saveUploadedImage(file, `${chapter.title.id}/${chapter.id}`);
+    const url = await saveUploadedImage(file, subdir);
     data.push({ chapterId, index: nextIndex, imageUrl: url });
     nextIndex += 1;
   }

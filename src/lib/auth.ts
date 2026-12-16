@@ -10,7 +10,13 @@ const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 const DEV_SESSION_SECRET = "dev-only-secret-change-me-in-production-0123456789";
 
-function getSecretKey() {
+/**
+ * Validated session secret as a raw string. Exported (unlike getSecretKey)
+ * so other server-only code that needs to derive its own HMAC from the same
+ * secret - e.g. src/lib/signedUrl.ts for premium chapter-page URLs - doesn't
+ * need its own copy of these production safety checks.
+ */
+export function getSessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
 
@@ -25,7 +31,11 @@ function getSecretKey() {
     }
   }
 
-  return new TextEncoder().encode(secret);
+  return secret;
+}
+
+function getSecretKey() {
+  return new TextEncoder().encode(getSessionSecret());
 }
 
 export async function hashPassword(password: string) {
