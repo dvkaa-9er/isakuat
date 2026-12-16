@@ -5,10 +5,16 @@ import path from "path";
 
 const prisma = new PrismaClient();
 
+// Mirrors UPLOAD_ROOT in src/lib/upload.ts (duplicated rather than imported
+// since this script runs under tsx, outside the Next.js server context).
+const UPLOAD_ROOT = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(process.cwd(), "uploads");
+
 const PALETTE = ["#7c5cff", "#ffb020", "#22c55e", "#ef4444", "#06b6d4", "#ec4899"];
 
 async function makePlaceholderPage(titleSlug: string, chapterNumber: number, pageIndex: number): Promise<string> {
-  const dir = path.join(process.cwd(), "public", "uploads", "_seed", titleSlug, String(chapterNumber));
+  const dir = path.join(UPLOAD_ROOT, "_seed", titleSlug, String(chapterNumber));
   await mkdir(dir, { recursive: true });
   const color = PALETTE[(pageIndex + chapterNumber) % PALETTE.length];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1300">
@@ -22,7 +28,7 @@ async function makePlaceholderPage(titleSlug: string, chapterNumber: number, pag
 }
 
 async function makeCover(titleSlug: string, label: string): Promise<string> {
-  const dir = path.join(process.cwd(), "public", "uploads", "_seed", titleSlug);
+  const dir = path.join(UPLOAD_ROOT, "_seed", titleSlug);
   await mkdir(dir, { recursive: true });
   const color = PALETTE[label.length % PALETTE.length];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840">
