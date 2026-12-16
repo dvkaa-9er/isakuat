@@ -45,5 +45,5 @@ next-env.d.ts
 /prisma/*.db
 /prisma/*.db-journal
 
-# user-uploaded content (chapter pages, covers)
-/public/uploads
+# user-uploaded content (chapter pages, covers) - see UPLOAD_ROOT in src/lib/upload.ts
+/uploads
