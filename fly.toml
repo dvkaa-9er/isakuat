@@ -10,24 +10,23 @@ primary_region = "nrt"
 
 [env]
   NODE_ENV = "production"
-  # Both point into the persistent volume mounted below, so the database
-  # and uploaded chapter images both survive restarts and redeploys.
-  DATABASE_URL = "file:/data/isakuat.db"
+  # Uploaded chapter images live on the persistent volume mounted below, so
+  # they survive restarts and redeploys. The database is Fly Managed
+  # Postgres, reached via the DATABASE_URL secret (see below), not a file.
   UPLOADS_DIR = "/data/uploads"
   # Used by src/app/sitemap.ts and src/app/robots.ts, both server-only - no
   # NEXT_PUBLIC_ prefix needed since this never reaches client JS.
   SITE_URL = "https://isakuat.fly.dev"
 
-# Secrets (set once via `fly secrets set`, never put here):
+# Secrets (set once via `fly secrets set` or `fly mpg attach`, never put here):
+#   DATABASE_URL          - Postgres connection string, set by
+#                           `fly mpg attach <cluster id> --app isakuat`
 #   SESSION_SECRET        - required in production, see src/lib/auth.ts
 #   ADMIN_EMAIL           - used only if you run `npm run db:seed` manually
 #   ADMIN_PASSWORD        - used only if you run `npm run db:seed` manually
-#   BUCKET_NAME           - turns on continuous SQLite backup via Litestream
-#                           (see litestream.yml); `fly storage create` makes
-#                           a Tigris bucket and prints this plus the two
-#                           credentials below
-#   AWS_ACCESS_KEY_ID     - Tigris/S3 credential for the bucket above
-#   AWS_SECRET_ACCESS_KEY - Tigris/S3 credential for the bucket above
+# Leftover from the SQLite-era Litestream backup, now unused and safe to
+# remove with `fly secrets unset`:
+#   BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 
 [[mounts]]
   source = "isakuat_data"
