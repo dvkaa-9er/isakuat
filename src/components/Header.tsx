@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { logoutAction } from "@/lib/actions/auth";
+import MobileNav from "@/components/MobileNav";
 
 export default async function Header() {
   const user = await getCurrentUser();
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
+      <div className="relative mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
           <span className="rounded-md bg-primary px-2 py-1 text-sm text-primary-foreground">IT</span>
           <span>IsakuAT</span>
@@ -37,12 +38,12 @@ export default async function Header() {
           />
         </form>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto hidden items-center gap-3 sm:flex">
           {user ? (
             <>
               <Link
                 href="/bookmarks"
-                className="hidden rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground sm:block"
+                className="rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground"
               >
                 Bookmarks
               </Link>
@@ -86,6 +87,8 @@ export default async function Header() {
             </>
           )}
         </div>
+
+        <MobileNav user={user ? { username: user.username, role: user.role } : null} />
       </div>
     </header>
   );
