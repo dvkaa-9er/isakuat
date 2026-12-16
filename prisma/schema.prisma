@@ -222,6 +222,20 @@ model Rating {
   @@id([userId, titleId])
 }
 
+// Not a relation to User by design: an audit entry should survive even if
+// the acting account is later changed or removed, so the actor is recorded
+// as plain denormalized fields rather than an FK.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorEmail String
+  action     String
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 model Announcement {
   id        String   @id @default(cuid())
   title     String
