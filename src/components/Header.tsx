@@ -11,7 +11,9 @@ export default async function Header() {
       <div className="relative mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
           <span className="rounded-md bg-primary px-2 py-1 text-sm text-primary-foreground">IT</span>
-          <span>IsakuAT</span>
+          <span>
+            Isaku<span className="text-accent">AT</span>
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-5 text-sm text-muted sm:flex">

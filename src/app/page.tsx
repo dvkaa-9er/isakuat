@@ -91,7 +91,7 @@ export default async function Home({ searchParams }: HomeProps) {
       ) : (
         <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-6 py-10 text-center sm:py-14">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Welcome to <span className="text-accent">IsakuAT</span>
+            Welcome to Isaku<span className="text-accent">AT</span>
           </h1>
           <p className="mx-auto max-w-2xl text-sm text-muted sm:text-base">
             Read manga, manhwa, manhua and novels — all in one place. Track your
