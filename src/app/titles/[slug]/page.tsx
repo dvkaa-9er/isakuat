@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -5,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { canAccessChapter } from "@/lib/access";
 import { isBookmarkedByCurrentUser } from "@/lib/actions/bookmarks";
 import { getTitleRatingSummary } from "@/lib/actions/ratings";
+import { SITE_URL } from "@/lib/site";
 import BookmarkButton from "@/components/BookmarkButton";
 import RatingWidget from "@/components/RatingWidget";
 import ReviewsList from "@/components/ReviewsList";
@@ -27,6 +29,26 @@ const STATUS_LABELS: Record<string, string> = {
 type TitlePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export async function generateMetadata({ params }: TitlePageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const title = await prisma.title.findUnique({
+    where: { slug },
+    select: { name: true, description: true, coverUrl: true, type: true },
+  });
+  if (!title) return {};
+
+  const label = TYPE_LABELS[title.type] ?? title.type;
+  return {
+    title: `${title.name} - Read ${label} on IsakuAT`,
+    description: title.description,
+    openGraph: {
+      title: title.name,
+      description: title.description,
+      images: title.coverUrl ? [title.coverUrl] : undefined,
+    },
+  };
+}
 
 export default async function TitlePage({ params }: TitlePageProps) {
   const { slug } = await params;
@@ -55,8 +77,35 @@ export default async function TitlePage({ params }: TitlePageProps) {
       : Promise.resolve(null),
   ]);
 
+  const coverUrl = title.coverUrl
+    ? title.coverUrl.startsWith("http")
+      ? title.coverUrl
+      : `${SITE_URL}${title.coverUrl}`
+    : undefined;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Book",
+    name: title.name,
+    description: title.description,
+    url: `${SITE_URL}/titles/${title.slug}`,
+    image: coverUrl,
+    genre: title.genres.map(({ genre }) => genre.name),
+    bookFormat: title.type === "NOVEL" ? undefined : "https://schema.org/GraphicNovel",
+    ...(ratingSummary.count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: ratingSummary.average,
+            ratingCount: ratingSummary.count,
+          },
+        }
+      : {}),
+  };
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="flex flex-col gap-6 sm:flex-row">
         <div className="mx-auto aspect-[2/3] w-48 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-raised sm:mx-0">
           {title.coverUrl ? (

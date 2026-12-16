@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -12,6 +13,25 @@ import CommentSection from "@/components/CommentSection";
 type ChapterPageProps = {
   params: Promise<{ slug: string; number: string }>;
 };
+
+export async function generateMetadata({ params }: ChapterPageProps): Promise<Metadata> {
+  const { slug, number } = await params;
+  const chapterNumber = Number(number);
+  if (!Number.isFinite(chapterNumber)) return {};
+
+  const title = await prisma.title.findUnique({ where: { slug }, select: { id: true, name: true } });
+  if (!title) return {};
+
+  const chapter = await prisma.chapter.findUnique({
+    where: { titleId_number: { titleId: title.id, number: chapterNumber } },
+    select: { name: true },
+  });
+
+  const chapterLabel = chapter?.name ? `Chapter ${chapterNumber} - ${chapter.name}` : `Chapter ${chapterNumber}`;
+  return {
+    title: `${chapterLabel} - ${title.name} | IsakuAT`,
+  };
+}
 
 export default async function ChapterPage({ params }: ChapterPageProps) {
   const { slug, number } = await params;
