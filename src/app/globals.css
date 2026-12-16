@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0b0b10;
-  --surface: #15151d;
-  --surface-raised: #1c1c27;
-  --border: #2a2a37;
-  --foreground: #f4f4f6;
-  --muted: #9999a8;
-  --primary: #7c5cff;
+  --background: #000000;
+  --surface: #0d0d0d;
+  --surface-raised: #1a1a1a;
+  --border: #333333;
+  --foreground: #ffffff;
+  --muted: #a3a3a3;
+  --primary: #ff00ba;
   --primary-foreground: #ffffff;
-  --accent: #ffb020;
+  --accent: #f7d207;
   --danger: #ef4444;
   --success: #22c55e;
 }
@@ -26,7 +26,7 @@
   --color-accent: var(--accent);
   --color-danger: var(--danger);
   --color-success: var(--success);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-montserrat);
   --font-mono: var(--font-geist-mono);
 }
 
