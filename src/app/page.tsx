@@ -1,111 +1,87 @@
 import Link from "next/link";
-import { prisma } from "@/lib/db";
-import TitleCard from "@/components/TitleCard";
+import {
+  COMIC_TYPES,
+  NOVEL_TYPES,
+  getHeroTitles,
+  getLatestUpdatesGrouped,
+  getTrendingTitles,
+  withAverageRatings,
+} from "@/lib/homepage";
+import HeroCarousel from "@/components/HeroCarousel";
+import TitleRow from "@/components/TitleRow";
+import LatestUpdatesList from "@/components/LatestUpdatesList";
 
-export default async function Home() {
-  const [latestChapters, recentTitles] = await Promise.all([
-    prisma.chapter.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 12,
-      include: { title: true },
-    }),
-    prisma.title.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 12,
-    }),
+const LATEST_UPDATES_PAGE_SIZE = 12;
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+type HomeProps = {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+};
+
+export default async function Home({ searchParams }: HomeProps) {
+  const sp = await searchParams;
+  const pageParam = Number(firstParam(sp.page));
+  const page = Number.isFinite(pageParam) && pageParam > 0 ? Math.floor(pageParam) : 1;
+
+  const [heroTitles, trendingComics, trendingNovels, latestUpdates] = await Promise.all([
+    getHeroTitles(5),
+    getTrendingTitles(COMIC_TYPES, 10),
+    getTrendingTitles(NOVEL_TYPES, 10),
+    getLatestUpdatesGrouped(page, LATEST_UPDATES_PAGE_SIZE),
   ]);
+
+  const [comicsWithRatings, novelsWithRatings] = await Promise.all([
+    withAverageRatings(trendingComics),
+    withAverageRatings(trendingNovels),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(latestUpdates.total / latestUpdates.pageSize));
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-8 sm:px-6">
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-6 py-10 text-center sm:py-14">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Welcome to <span className="text-accent">IsakuAT</span>
-        </h1>
-        <p className="mx-auto max-w-2xl text-sm text-muted sm:text-base">
-          Read manga, manhwa, manhua and novels — all in one place. Track your
-          progress, bookmark your favorites, and never miss the latest
-          chapter.
-        </p>
-        <div className="mx-auto mt-2 flex gap-3">
-          <Link
-            href="/browse"
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
-          >
-            Browse Titles
-          </Link>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">
-            Latest Chapters
-          </h2>
-        </div>
-
-        {latestChapters.length === 0 ? (
-          <p className="text-sm text-muted">No chapters have been published yet.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {latestChapters.map((chapter) => (
-              <Link
-                key={chapter.id}
-                href={`/titles/${chapter.title.slug}/chapter/${chapter.number}`}
-                className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:border-primary"
-              >
-                <div className="h-16 w-12 flex-shrink-0 overflow-hidden rounded bg-surface-raised">
-                  {chapter.title.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={chapter.title.coverUrl}
-                      alt={chapter.title.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : null}
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium text-foreground">
-                    {chapter.title.name}
-                  </span>
-                  <span className="text-xs text-muted">
-                    Chapter {chapter.number}
-                    {chapter.name ? ` — ${chapter.name}` : ""}
-                    {chapter.isPremium ? " · Premium" : ""}
-                  </span>
-                </div>
-              </Link>
-            ))}
+      {heroTitles.length > 0 ? (
+        <HeroCarousel
+          slides={heroTitles.map((t) => ({
+            slug: t.slug,
+            name: t.name,
+            description: t.description,
+            coverUrl: t.coverUrl,
+            type: t.type,
+          }))}
+        />
+      ) : (
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-6 py-10 text-center sm:py-14">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Welcome to <span className="text-accent">IsakuAT</span>
+          </h1>
+          <p className="mx-auto max-w-2xl text-sm text-muted sm:text-base">
+            Read manga, manhwa, manhua and novels — all in one place. Track your
+            progress, bookmark your favorites, and never miss the latest
+            chapter.
+          </p>
+          <div className="mx-auto mt-2 flex gap-3">
+            <Link
+              href="/browse"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              Browse Titles
+            </Link>
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">All Titles</h2>
-          <Link
-            href="/browse"
-            className="text-sm text-muted transition-colors hover:text-foreground"
-          >
-            View all
-          </Link>
-        </div>
+      <TitleRow
+        heading="Trending Comics"
+        titles={comicsWithRatings}
+        viewAllHref="/browse?type=MANHWA"
+      />
 
-        {recentTitles.length === 0 ? (
-          <p className="text-sm text-muted">No titles have been added yet.</p>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {recentTitles.map((title) => (
-              <TitleCard
-                key={title.id}
-                slug={title.slug}
-                name={title.name}
-                coverUrl={title.coverUrl}
-                type={title.type}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      <TitleRow heading="Trending Novels" titles={novelsWithRatings} viewAllHref="/browse?type=NOVEL" />
+
+      <LatestUpdatesList titles={latestUpdates.titles} page={page} totalPages={totalPages} />
     </div>
   );
 }
