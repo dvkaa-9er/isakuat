@@ -46,12 +46,13 @@ async function main() {
 
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
-    update: {},
+    update: { avatarUrl: "/logo.jpg" },
     create: {
       email: adminEmail,
       username: "admin",
       passwordHash: await bcrypt.hash(adminPassword, 12),
       role: "ADMIN",
+      avatarUrl: "/logo.jpg",
     },
   });
 
