@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { commentSchema } from "@/lib/validators";
 import { checkCriticBadge } from "@/lib/gamification";
+import { checkRateLimit, formatRetryAfter } from "@/lib/rate-limit";
 import type { ActionResult } from "@/lib/actions/auth";
 
 export async function addCommentAction(formData: FormData): Promise<ActionResult> {
@@ -23,6 +24,11 @@ export async function addCommentAction(formData: FormData): Promise<ActionResult
     user = await requireUser();
   } catch {
     return { ok: false, error: "You must be signed in to comment" };
+  }
+
+  const commentLimit = checkRateLimit("comment", `comment:${user.id}`, 10, 60 * 1000);
+  if (!commentLimit.allowed) {
+    return { ok: false, error: `Too many comments. Try again in ${formatRetryAfter(commentLimit.retryAfterMs)}.` };
   }
 
   const { titleId, chapterId, parentId, body } = parsed.data;
