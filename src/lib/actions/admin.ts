@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAdmin, requireStaff } from "@/lib/auth";
-import { announcementSchema, chapterSchema, titleSchema } from "@/lib/validators";
+import { announcementSchema, chapterSchema, titleSchema, walletAdjustSchema } from "@/lib/validators";
 import { slugify } from "@/lib/slug";
 import { saveUploadedImage } from "@/lib/upload";
 import { logAdminAction } from "@/lib/audit";
+import { creditWallet, debitWallet } from "@/lib/wallet";
 import type { ActionResult } from "@/lib/actions/auth";
 
 async function uniqueSlugFor(name: string, excludeId?: string): Promise<string> {
@@ -302,6 +303,47 @@ export async function setUserRoleAction(userId: string, role: Role): Promise<Act
   });
 
   revalidatePath("/admin/users");
+  return { ok: true };
+}
+
+/**
+ * Manually credits or debits a user's wallet - for refunds and support
+ * corrections, never to simulate a QPay payment. Positive amount credits,
+ * negative debits (a debit fails with an error if the balance is too low).
+ */
+export async function adjustWalletAction(formData: FormData): Promise<ActionResult> {
+  let actor;
+  try {
+    actor = await requireAdmin();
+  } catch {
+    return { ok: false, error: "Not authorized" };
+  }
+
+  const parsed = walletAdjustSchema.safeParse({
+    userId: formData.get("userId"),
+    amount: formData.get("amount"),
+    note: formData.get("note"),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const { userId, amount, note } = parsed.data;
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target) return { ok: false, error: "User not found" };
+
+  const description = `Admin adjustment: ${note}`;
+  if (amount > 0) {
+    await creditWallet({ userId, amount, type: "ADMIN_ADJUST", description });
+  } else {
+    const applied = await debitWallet({ userId, amount: -amount, type: "ADMIN_ADJUST", description });
+    if (!applied) return { ok: false, error: "User doesn't have enough balance for that debit" };
+  }
+
+  await logAdminAction(actor, "wallet.adjust", { userId, targetEmail: target.email, amount, note });
+
+  revalidatePath("/admin/wallet");
+  revalidatePath("/account");
   return { ok: true };
 }
 

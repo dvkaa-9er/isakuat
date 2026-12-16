@@ -1,21 +1,25 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { devToggleSubscriptionAction } from "@/lib/actions/subscription";
+import { purchaseSubscriptionWithWalletAction } from "@/lib/actions/subscription";
+import { SUBSCRIPTION_PRICE_MNT } from "@/lib/billing";
+import { getWalletHistoryForUser } from "@/lib/actions/wallet";
 import { getReadingHistoryForUser } from "@/lib/actions/history";
 import { getBookmarksForUser } from "@/lib/actions/bookmarks";
 import { getBadgesForUser, ensureReferralCode } from "@/lib/gamification";
 import PointsPanel from "@/components/PointsPanel";
+import WalletTopUp from "@/components/WalletTopUp";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "long",
   day: "numeric",
 });
+const currency = new Intl.NumberFormat("en-US");
 
-async function toggleSubscription() {
+async function purchaseSubscription() {
   "use server";
-  await devToggleSubscriptionAction();
+  await purchaseSubscriptionWithWalletAction();
 }
 
 export default async function AccountPage() {
@@ -24,11 +28,12 @@ export default async function AccountPage() {
     redirect("/login");
   }
 
-  const [bookmarks, history, badges, referralCode] = await Promise.all([
+  const [bookmarks, history, badges, referralCode, walletHistory] = await Promise.all([
     getBookmarksForUser(user.id),
     getReadingHistoryForUser(user.id),
     getBadgesForUser(user.id),
     ensureReferralCode(user.id),
+    getWalletHistoryForUser(user.id),
   ]);
 
   const isSubscriptionActive =
@@ -86,21 +91,50 @@ export default async function AccountPage() {
             )}
           </div>
 
-          <form action={toggleSubscription}>
+          <form action={purchaseSubscription}>
             <button
               type="submit"
-              className="rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:border-primary hover:text-primary"
+              disabled={user.walletBalance < SUBSCRIPTION_PRICE_MNT}
+              className="rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSubscriptionActive
-                ? "Toggle subscription off (dev mode — no payment)"
-                : "Toggle subscription (dev mode — no payment)"}
+              {isSubscriptionActive ? "Extend" : "Subscribe"} 30 days - {currency.format(SUBSCRIPTION_PRICE_MNT)}₮
             </button>
           </form>
         </div>
         <p className="mt-3 text-xs text-muted">
-          This is a development/demo toggle only. Real billing is not wired up yet — no payment
-          is processed and no money changes hands.
+          Paid from your wallet balance below. Top up your wallet with QPay first if you don&apos;t
+          have enough.
         </p>
+      </section>
+
+      {/* Wallet */}
+      <section className="mt-6 rounded-lg border border-border bg-surface p-6">
+        <h2 className="text-lg font-semibold">Wallet</h2>
+        <p className="mt-1 text-2xl font-bold">{currency.format(user.walletBalance)}₮</p>
+        <p className="mt-1 text-xs text-muted">Top up via QPay - scan the QR code with your banking app.</p>
+        <div className="mt-4">
+          <WalletTopUp />
+        </div>
+
+        {walletHistory.length > 0 && (
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold">Recent activity</h3>
+            <ul className="mt-2 divide-y divide-border">
+              {walletHistory.map((tx) => (
+                <li key={tx.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate text-foreground">{tx.description}</p>
+                    <p className="text-xs text-muted">{dateFormatter.format(new Date(tx.createdAt))}</p>
+                  </div>
+                  <p className={`flex-shrink-0 font-medium ${tx.amount >= 0 ? "text-success" : "text-danger"}`}>
+                    {tx.amount >= 0 ? "+" : ""}
+                    {currency.format(tx.amount)}₮
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {/* Referral points */}

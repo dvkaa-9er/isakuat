@@ -85,3 +85,23 @@ export const transferPointsSchema = z.object({
     .regex(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores"),
   amount: z.coerce.number().int().min(100).max(1000),
 });
+
+// Fixed packages only, in MNT - a free-text amount would let a user request
+// an arbitrary invoice, and QPay's amount is what actually gets charged.
+export const WALLET_TOPUP_AMOUNTS = [3000, 5000, 10000, 20000, 50000] as const;
+
+export const topUpAmountSchema = z.object({
+  amount: z.coerce.number().int().refine((n) => (WALLET_TOPUP_AMOUNTS as readonly number[]).includes(n), {
+    message: "Not a valid top-up amount",
+  }),
+});
+
+export const walletAdjustSchema = z.object({
+  userId: z.string().min(1),
+  // Positive credits, negative debits - admins use this for refunds and
+  // support corrections, never to fabricate a payment.
+  amount: z.coerce.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0, {
+    message: "Amount can't be zero",
+  }),
+  note: z.string().trim().min(1).max(300),
+});

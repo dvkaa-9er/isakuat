@@ -27,6 +27,20 @@ enum TitleStatus {
   DROPPED
 }
 
+enum WalletTxType {
+  TOPUP
+  SUBSCRIPTION_PURCHASE
+  REFUND
+  ADMIN_ADJUST
+}
+
+enum QpayInvoiceStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
 model User {
   id                     String    @id @default(cuid())
   email                  String    @unique
@@ -55,12 +69,66 @@ model User {
   referredBy User?  @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals  User[] @relation("Referrals")
 
-  bookmarks       Bookmark[]
-  readingHistory  ReadingHistory[]
-  comments        Comment[]
-  ratings         Rating[]
-  resetTokens     PasswordResetToken[]
-  badges          UserBadge[]
+  // Balance in MNT (whole tugrug, no subunit in practice). The only writers
+  // are src/lib/wallet.ts's creditWallet()/debitWallet()/settleTopUpInvoice()
+  // - each writes a matching WalletTransaction row in the same transaction,
+  // so this field and the ledger can never drift apart; debitWallet also
+  // guards its update with an atomic WHERE clause so a spend never succeeds
+  // twice against a stale balance read.
+  walletBalance Int @default(0)
+
+  bookmarks          Bookmark[]
+  readingHistory     ReadingHistory[]
+  comments           Comment[]
+  ratings            Rating[]
+  resetTokens        PasswordResetToken[]
+  badges             UserBadge[]
+  walletTransactions WalletTransaction[]
+  qpayInvoices       QpayInvoice[]
+}
+
+// Append-only ledger: the full history behind walletBalance. amount is
+// signed (positive = credit, negative = debit); balanceAfter is the
+// resulting walletBalance, captured at write time so the history reads
+// correctly even if later entries are added concurrently.
+model WalletTransaction {
+  id            String       @id @default(cuid())
+  userId        String
+  type          WalletTxType
+  amount        Int
+  balanceAfter  Int
+  description   String
+  qpayInvoiceId String?
+  createdAt     DateTime     @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qpayInvoice QpayInvoice? @relation(fields: [qpayInvoiceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+// One row per QPay invoice we create for a wallet top-up. invoiceId is
+// QPay's own id (used to check payment status); senderInvoiceNo is our own
+// order reference, sent to QPay as sender_invoice_no. qrImage/qrText/shortUrl
+// are only needed for the brief window the user is looking at the QR code,
+// but kept for the invoice's lifetime for support/debugging.
+model QpayInvoice {
+  id              String            @id @default(cuid())
+  userId          String
+  invoiceId       String            @unique
+  senderInvoiceNo String            @unique
+  amount          Int
+  status          QpayInvoiceStatus @default(PENDING)
+  qrText          String?
+  qrImage         String?
+  shortUrl        String?
+  createdAt       DateTime          @default(now())
+  paidAt          DateTime?
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+
+  @@index([userId, createdAt])
 }
 
 model UserBadge {
