@@ -1,5 +1,6 @@
 import type { Prisma, TitleStatus, TitleType } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { withAverageRatings } from "@/lib/homepage";
 import TitleCard from "@/components/TitleCard";
 
 const TITLE_TYPES: TitleType[] = ["MANGA", "MANHWA", "MANHUA", "NOVEL"];
@@ -48,7 +49,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
   const orderBy: Prisma.TitleOrderByWithRelationInput =
     sortParam === "name" ? { name: "asc" } : { updatedAt: "desc" };
 
-  const [titles, genres] = await Promise.all([
+  const [rawTitles, genres] = await Promise.all([
     prisma.title.findMany({
       where,
       orderBy,
@@ -56,6 +57,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
     }),
     prisma.genre.findMany({ orderBy: { name: "asc" } }),
   ]);
+  const titles = await withAverageRatings(rawTitles);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6">
@@ -183,6 +185,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
               name={title.name}
               coverUrl={title.coverUrl}
               type={title.type}
+              averageRating={title.averageRating}
             />
           ))}
         </div>

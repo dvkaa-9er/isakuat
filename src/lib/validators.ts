@@ -42,6 +42,7 @@ export const commentSchema = z.object({
 export const ratingSchema = z.object({
   titleId: z.string().min(1),
   score: z.coerce.number().int().min(1).max(10),
+  review: z.string().trim().max(500).optional().nullable(),
 });
 
 export const forgotPasswordSchema = z.object({

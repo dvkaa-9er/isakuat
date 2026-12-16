@@ -7,6 +7,7 @@ import { isBookmarkedByCurrentUser } from "@/lib/actions/bookmarks";
 import { getTitleRatingSummary } from "@/lib/actions/ratings";
 import BookmarkButton from "@/components/BookmarkButton";
 import RatingWidget from "@/components/RatingWidget";
+import ReviewsList from "@/components/ReviewsList";
 import CommentSection from "@/components/CommentSection";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -106,10 +107,13 @@ export default async function TitlePage({ params }: TitlePageProps) {
             average={ratingSummary.average}
             count={ratingSummary.count}
             userScore={userRating?.score ?? null}
+            userReview={userRating?.review ?? null}
             isLoggedIn={!!user}
           />
         </div>
       </div>
+
+      <ReviewsList titleId={title.id} />
 
       <div className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold text-foreground">Chapters</h2>
