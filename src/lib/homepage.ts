@@ -94,6 +94,56 @@ export async function getLatestUpdatesGrouped(
   return { titles: ordered, total, pageSize };
 }
 
+export type PopularWindow = "weekly" | "monthly" | "allTime";
+
+const POPULAR_WINDOW_DAYS: Record<Exclude<PopularWindow, "allTime">, number> = {
+  weekly: 7,
+  monthly: 30,
+};
+
+export type PopularTitle = Title & { viewCount: number };
+
+/**
+ * Titles ranked by total chapter views within `window` (all types - this
+ * powers the Popular sidebar, not the type-split Trending rows). Padded with
+ * recently-updated titles (viewCount 0) when there isn't enough view history
+ * yet, same rationale as getTrendingTitles.
+ */
+export async function getPopularTitles(window: PopularWindow, limit = 10): Promise<PopularTitle[]> {
+  const where =
+    window === "allTime"
+      ? {}
+      : { viewedAt: { gte: new Date(Date.now() - POPULAR_WINDOW_DAYS[window] * 24 * 60 * 60 * 1000) } };
+
+  const grouped = await prisma.chapterView.groupBy({
+    by: ["titleId"],
+    where,
+    _count: { titleId: true },
+    orderBy: { _count: { titleId: "desc" } },
+    take: limit,
+  });
+
+  const ids = grouped.map((g) => g.titleId);
+  const titles = ids.length ? await prisma.title.findMany({ where: { id: { in: ids } } }) : [];
+  const byId = new Map(titles.map((t) => [t.id, t]));
+  const countById = new Map(grouped.map((g) => [g.titleId, g._count.titleId]));
+
+  const ordered = ids
+    .map((id) => byId.get(id))
+    .filter((t): t is Title => !!t)
+    .map((t) => ({ ...t, viewCount: countById.get(t.id) ?? 0 }));
+
+  if (ordered.length >= limit) return ordered;
+
+  const padding = await prisma.title.findMany({
+    where: { id: { notIn: ordered.map((t) => t.id) } },
+    orderBy: { updatedAt: "desc" },
+    take: limit - ordered.length,
+  });
+
+  return [...ordered, ...padding.map((t) => ({ ...t, viewCount: 0 }))];
+}
+
 /** Merges each title's average rating in, for display on TitleCard. */
 export async function withAverageRatings<T extends { id: string }>(
   titles: T[],
