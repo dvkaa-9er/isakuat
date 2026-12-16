@@ -23,6 +23,13 @@ export const titleSchema = z.object({
   status: z.enum(["ONGOING", "COMPLETED", "HIATUS", "DROPPED"]),
   coverUrl: z.string().trim().max(500).optional().nullable(),
   genreNames: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
+  isEditorsPick: z.coerce.boolean().default(false),
+});
+
+export const announcementSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(2000),
+  isActive: z.coerce.boolean().default(true),
 });
 
 export const chapterSchema = z.object({

@@ -2,6 +2,8 @@ import Link from "next/link";
 import {
   COMIC_TYPES,
   NOVEL_TYPES,
+  getActiveAnnouncements,
+  getEditorsPickTitles,
   getHeroTitles,
   getLatestUpdatesGrouped,
   getPopularTitles,
@@ -15,6 +17,7 @@ import TitleRow from "@/components/TitleRow";
 import LatestUpdatesList from "@/components/LatestUpdatesList";
 import PopularSidebar from "@/components/PopularSidebar";
 import ContinueReadingRow from "@/components/ContinueReadingRow";
+import AnnouncementsBanner from "@/components/AnnouncementsBanner";
 
 const LATEST_UPDATES_PAGE_SIZE = 12;
 
@@ -33,17 +36,29 @@ export default async function Home({ searchParams }: HomeProps) {
 
   const user = await getCurrentUser();
 
-  const [heroTitles, trendingComics, trendingNovels, latestUpdates, popularWeekly, popularMonthly, popularAllTime, readingHistory] =
-    await Promise.all([
-      getHeroTitles(5),
-      getTrendingTitles(COMIC_TYPES, 10),
-      getTrendingTitles(NOVEL_TYPES, 10),
-      getLatestUpdatesGrouped(page, LATEST_UPDATES_PAGE_SIZE),
-      getPopularTitles("weekly", 10),
-      getPopularTitles("monthly", 10),
-      getPopularTitles("allTime", 10),
-      user ? getReadingHistoryForUser(user.id) : Promise.resolve([]),
-    ]);
+  const [
+    heroTitles,
+    trendingComics,
+    trendingNovels,
+    latestUpdates,
+    popularWeekly,
+    popularMonthly,
+    popularAllTime,
+    readingHistory,
+    editorsPickTitles,
+    announcements,
+  ] = await Promise.all([
+    getHeroTitles(5),
+    getTrendingTitles(COMIC_TYPES, 10),
+    getTrendingTitles(NOVEL_TYPES, 10),
+    getLatestUpdatesGrouped(page, LATEST_UPDATES_PAGE_SIZE),
+    getPopularTitles("weekly", 10),
+    getPopularTitles("monthly", 10),
+    getPopularTitles("allTime", 10),
+    user ? getReadingHistoryForUser(user.id) : Promise.resolve([]),
+    getEditorsPickTitles(10),
+    getActiveAnnouncements(5),
+  ]);
 
   const continueReadingItems = readingHistory.slice(0, 10).map((entry) => ({
     titleSlug: entry.title.slug,
@@ -53,9 +68,10 @@ export default async function Home({ searchParams }: HomeProps) {
     chapterName: entry.chapter.name,
   }));
 
-  const [comicsWithRatings, novelsWithRatings] = await Promise.all([
+  const [comicsWithRatings, novelsWithRatings, editorsPickWithRatings] = await Promise.all([
     withAverageRatings(trendingComics),
     withAverageRatings(trendingNovels),
+    withAverageRatings(editorsPickTitles),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(latestUpdates.total / latestUpdates.pageSize));
@@ -93,7 +109,11 @@ export default async function Home({ searchParams }: HomeProps) {
         </section>
       )}
 
+      <AnnouncementsBanner announcements={announcements} />
+
       <ContinueReadingRow items={continueReadingItems} />
+
+      <TitleRow heading="Editor's Picks" titles={editorsPickWithRatings} />
 
       <TitleRow
         heading="Trending Comics"

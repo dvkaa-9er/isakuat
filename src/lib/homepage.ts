@@ -144,6 +144,22 @@ export async function getPopularTitles(window: PopularWindow, limit = 10): Promi
   return [...ordered, ...padding.map((t) => ({ ...t, viewCount: 0 }))];
 }
 
+export async function getEditorsPickTitles(limit = 10): Promise<Title[]> {
+  return prisma.title.findMany({
+    where: { isEditorsPick: true },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+  });
+}
+
+export async function getActiveAnnouncements(limit = 5) {
+  return prisma.announcement.findMany({
+    where: { isActive: true },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+}
+
 /** Merges each title's average rating in, for display on TitleCard. */
 export async function withAverageRatings<T extends { id: string }>(
   titles: T[],

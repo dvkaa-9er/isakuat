@@ -6,6 +6,7 @@ import { requireStaff } from "@/lib/auth";
 const BASE_NAV_LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/titles", label: "Titles" },
+  { href: "/admin/announcements", label: "Announcements" },
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
