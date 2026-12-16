@@ -19,7 +19,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   const navLinks = isAdmin
-    ? [...BASE_NAV_LINKS, { href: "/admin/users", label: "Users" }]
+    ? [
+        ...BASE_NAV_LINKS,
+        { href: "/admin/users", label: "Users" },
+        { href: "/admin/audit-log", label: "Audit Log" },
+      ]
     : BASE_NAV_LINKS;
 
   return (

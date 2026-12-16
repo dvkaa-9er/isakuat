@@ -7,6 +7,7 @@ import { requireAdmin, requireStaff } from "@/lib/auth";
 import { announcementSchema, chapterSchema, titleSchema } from "@/lib/validators";
 import { slugify } from "@/lib/slug";
 import { saveUploadedImage } from "@/lib/upload";
+import { logAdminAction } from "@/lib/audit";
 import type { ActionResult } from "@/lib/actions/auth";
 
 async function uniqueSlugFor(name: string, excludeId?: string): Promise<string> {
@@ -23,8 +24,9 @@ async function uniqueSlugFor(name: string, excludeId?: string): Promise<string> 
 }
 
 export async function createTitleAction(formData: FormData): Promise<ActionResult & { slug?: string }> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -71,6 +73,8 @@ export async function createTitleAction(formData: FormData): Promise<ActionResul
     },
   });
 
+  await logAdminAction(actor, "title.create", { titleId: title.id, slug: title.slug, name: title.name });
+
   revalidatePath("/admin/titles");
   revalidatePath("/browse");
   revalidatePath("/");
@@ -78,8 +82,9 @@ export async function createTitleAction(formData: FormData): Promise<ActionResul
 }
 
 export async function updateTitleAction(titleId: string, formData: FormData): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -131,6 +136,8 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
     }),
   ]);
 
+  await logAdminAction(actor, "title.update", { titleId, slug: existing.slug, name });
+
   revalidatePath("/admin/titles");
   revalidatePath(`/titles/${existing.slug}`);
   revalidatePath("/");
@@ -138,13 +145,19 @@ export async function updateTitleAction(titleId: string, formData: FormData): Pr
 }
 
 export async function deleteTitleAction(titleId: string): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
 
+  const existing = await prisma.title.findUnique({ where: { id: titleId } });
+  if (!existing) return { ok: false, error: "Title not found" };
+
   await prisma.title.delete({ where: { id: titleId } });
+  await logAdminAction(actor, "title.delete", { titleId, slug: existing.slug, name: existing.name });
+
   revalidatePath("/admin/titles");
   revalidatePath("/browse");
   revalidatePath("/");
@@ -152,8 +165,9 @@ export async function deleteTitleAction(titleId: string): Promise<ActionResult> 
 }
 
 export async function createChapterAction(formData: FormData): Promise<ActionResult & { chapterId?: string }> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -198,14 +212,23 @@ export async function createChapterAction(formData: FormData): Promise<ActionRes
     });
   }
 
+  await logAdminAction(actor, "chapter.create", {
+    chapterId: chapter.id,
+    titleId: title.id,
+    number: chapter.number,
+    isPremium: chapter.isPremium,
+    pageCount: pageFiles.length,
+  });
+
   revalidatePath(`/admin/titles/${title.id}`);
   revalidatePath(`/titles/${title.slug}`);
   return { ok: true, chapterId: chapter.id };
 }
 
 export async function deleteChapterAction(chapterId: string, titleId: string): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -214,6 +237,7 @@ export async function deleteChapterAction(chapterId: string, titleId: string): P
   if (!chapter) return { ok: false, error: "Chapter not found" };
 
   await prisma.chapter.delete({ where: { id: chapterId } });
+  await logAdminAction(actor, "chapter.delete", { chapterId, titleId, number: chapter.number });
 
   revalidatePath(`/admin/titles/${titleId}`);
   revalidatePath(`/titles/${chapter.title.slug}`);
@@ -221,8 +245,9 @@ export async function deleteChapterAction(chapterId: string, titleId: string): P
 }
 
 export async function addPagesToChapterAction(chapterId: string, formData: FormData): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -246,6 +271,11 @@ export async function addPagesToChapterAction(chapterId: string, formData: FormD
   }
 
   await prisma.page.createMany({ data });
+  await logAdminAction(actor, "chapter.addPages", {
+    chapterId,
+    titleId: chapter.title.id,
+    pageCount: pageFiles.length,
+  });
 
   revalidatePath(`/admin/titles/${chapter.title.id}`);
   revalidatePath(`/titles/${chapter.title.slug}/chapter/${chapter.number}`);
@@ -253,20 +283,32 @@ export async function addPagesToChapterAction(chapterId: string, formData: FormD
 }
 
 export async function setUserRoleAction(userId: string, role: Role): Promise<ActionResult> {
+  let actor;
   try {
-    await requireAdmin();
+    actor = await requireAdmin();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
 
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (!target) return { ok: false, error: "User not found" };
+
   await prisma.user.update({ where: { id: userId }, data: { role } });
+  await logAdminAction(actor, "user.setRole", {
+    userId,
+    targetEmail: target.email,
+    fromRole: target.role,
+    toRole: role,
+  });
+
   revalidatePath("/admin/users");
   return { ok: true };
 }
 
 export async function createAnnouncementAction(formData: FormData): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -280,7 +322,11 @@ export async function createAnnouncementAction(formData: FormData): Promise<Acti
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  await prisma.announcement.create({ data: parsed.data });
+  const announcement = await prisma.announcement.create({ data: parsed.data });
+  await logAdminAction(actor, "announcement.create", {
+    announcementId: announcement.id,
+    title: announcement.title,
+  });
 
   revalidatePath("/admin/announcements");
   revalidatePath("/");
@@ -291,8 +337,9 @@ export async function updateAnnouncementAction(
   announcementId: string,
   formData: FormData
 ): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
@@ -307,6 +354,7 @@ export async function updateAnnouncementAction(
   }
 
   await prisma.announcement.update({ where: { id: announcementId }, data: parsed.data });
+  await logAdminAction(actor, "announcement.update", { announcementId, title: parsed.data.title });
 
   revalidatePath("/admin/announcements");
   revalidatePath("/");
@@ -314,13 +362,18 @@ export async function updateAnnouncementAction(
 }
 
 export async function deleteAnnouncementAction(announcementId: string): Promise<ActionResult> {
+  let actor;
   try {
-    await requireStaff();
+    actor = await requireStaff();
   } catch {
     return { ok: false, error: "Not authorized" };
   }
 
+  const existing = await prisma.announcement.findUnique({ where: { id: announcementId } });
+  if (!existing) return { ok: false, error: "Announcement not found" };
+
   await prisma.announcement.delete({ where: { id: announcementId } });
+  await logAdminAction(actor, "announcement.delete", { announcementId, title: existing.title });
 
   revalidatePath("/admin/announcements");
   revalidatePath("/");
