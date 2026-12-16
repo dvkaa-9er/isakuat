@@ -1,0 +1,14 @@
+# Continuous backup of the SQLite database to Tigris (Fly's S3-compatible
+# object storage), via the @flydotio/litestream npm package (see
+# docker-entrypoint.sh). No-op unless the BUCKET_NAME secret is set -
+# `fly storage create` makes a bucket and sets BUCKET_NAME,
+# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (read automatically by the
+# S3 client below) for you.
+dbs:
+  - path: /data/isakuat.db
+    replicas:
+      - type: s3
+        bucket: ${BUCKET_NAME}
+        path: isakuat
+        endpoint: https://fly.storage.tigris.dev
+        region: auto
