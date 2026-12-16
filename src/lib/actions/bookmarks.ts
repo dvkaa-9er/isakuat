@@ -36,3 +36,12 @@ export async function isBookmarkedByCurrentUser(titleId: string, userId?: string
   });
   return Boolean(existing);
 }
+
+export async function getBookmarksForUser(userId: string, limit?: number) {
+  return prisma.bookmark.findMany({
+    where: { userId },
+    include: { title: { select: { slug: true, name: true, coverUrl: true } } },
+    orderBy: { createdAt: "desc" },
+    ...(limit ? { take: limit } : {}),
+  });
+}

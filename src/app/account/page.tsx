@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { devToggleSubscriptionAction } from "@/lib/actions/subscription";
 import { getReadingHistoryForUser } from "@/lib/actions/history";
+import { getBookmarksForUser } from "@/lib/actions/bookmarks";
 import { getBadgesForUser, ensureReferralCode } from "@/lib/gamification";
-import { prisma } from "@/lib/db";
 import PointsPanel from "@/components/PointsPanel";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -25,11 +25,7 @@ export default async function AccountPage() {
   }
 
   const [bookmarks, history, badges, referralCode] = await Promise.all([
-    prisma.bookmark.findMany({
-      where: { userId: user.id },
-      include: { title: { select: { slug: true, name: true, coverUrl: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
+    getBookmarksForUser(user.id),
     getReadingHistoryForUser(user.id),
     getBadgesForUser(user.id),
     ensureReferralCode(user.id),
@@ -149,7 +145,14 @@ export default async function AccountPage() {
 
       {/* Bookmarks */}
       <section className="mt-6 rounded-lg border border-border bg-surface p-6">
-        <h2 className="text-lg font-semibold">Bookmarks</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Bookmarks</h2>
+          {bookmarks.length > 0 && (
+            <Link href="/bookmarks" className="text-sm text-primary hover:underline">
+              View all
+            </Link>
+          )}
+        </div>
         {bookmarks.length === 0 ? (
           <p className="mt-3 text-sm text-muted">
             You haven&apos;t bookmarked any titles yet.{" "}

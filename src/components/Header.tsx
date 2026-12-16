@@ -28,9 +28,24 @@ export default async function Header() {
           </Link>
         </nav>
 
+        <form action="/browse" className="hidden flex-1 max-w-xs md:block">
+          <input
+            type="text"
+            name="q"
+            placeholder="Search titles..."
+            className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
+          />
+        </form>
+
         <div className="ml-auto flex items-center gap-3">
           {user ? (
             <>
+              <Link
+                href="/bookmarks"
+                className="hidden rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground sm:block"
+              >
+                Bookmarks
+              </Link>
               <Link
                 href="/account"
                 className="rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground"
