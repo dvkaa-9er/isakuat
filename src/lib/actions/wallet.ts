@@ -36,7 +36,11 @@ export async function createTopUpInvoiceAction(formData: FormData): Promise<Crea
   }
 
   const { amount } = parsed.data;
-  const senderInvoiceNo = `topup-${user.id}-${Date.now()}-${randomBytes(4).toString("hex")}`;
+  // QPay caps sender_invoice_no at 45 chars - the user id + timestamp + random
+  // suffix we used to build this routinely went over that. Ownership is
+  // already tracked via QpayInvoice.userId, so this just needs to be short
+  // and unique, which the timestamp + random suffix alone already guarantee.
+  const senderInvoiceNo = `tu-${Date.now().toString(36)}-${randomBytes(6).toString("hex")}`;
 
   let invoice;
   try {
