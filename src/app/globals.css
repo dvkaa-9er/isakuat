@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
 :root {
+  /* Matches the Isaku logo: near-black bg, electric blue-to-violet neon
+     wordmark (sampled ~#5500ff) and a cyan hair-streak accent. */
   --background: #000000;
-  --surface: #0d0d0d;
-  --surface-raised: #1a1a1a;
-  --border: #333333;
+  --surface: #0d0c14;
+  --surface-raised: #181522;
+  --border: #2e2a42;
   --foreground: #ffffff;
-  --muted: #a3a3a3;
-  --primary: #ffffff;
-  --primary-foreground: #000000;
-  --accent: #d4d4d4;
+  --muted: #a3a0b8;
+  --primary: #7c3aed;
+  --primary-foreground: #ffffff;
+  --accent: #38bdf8;
   --danger: #ef4444;
   --success: #22c55e;
-  --gradient-brand: linear-gradient(135deg, #ffffff 0%, #8a8a8a 100%);
-  --gradient-brand-full: linear-gradient(90deg, #000000 0%, #ffffff 50%, #000000 100%);
+  --gradient-brand: linear-gradient(135deg, #38bdf8 0%, #7c3aed 55%, #a855f7 100%);
+  --gradient-brand-full: linear-gradient(90deg, #000000 0%, #7c3aed 50%, #000000 100%);
 }
 
 @theme inline {
@@ -55,7 +57,7 @@ body {
 .bg-primary {
   background-image: var(--gradient-brand);
   border-radius: 2px;
-  box-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 18px rgba(124, 58, 237, 0.45);
 }
 
 .text-gradient-brand {
