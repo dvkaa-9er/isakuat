@@ -22,6 +22,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     ? [
         ...BASE_NAV_LINKS,
         { href: "/admin/users", label: "Users" },
+        { href: "/admin/wallet", label: "Wallet" },
         { href: "/admin/audit-log", label: "Audit Log" },
       ]
     : BASE_NAV_LINKS;
